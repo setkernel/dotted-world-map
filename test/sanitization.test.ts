@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import DottedMap, { getMapJSON } from '../src/with-countries.js';
 import DottedMapWithoutCountries from '../src/without-countries.js';
+import { expandDotPaths } from './dot-paths.js';
 
 const payloads = [
   'javascript:alert(1)',
@@ -31,20 +32,22 @@ const germany = () =>
 const pinned = () => new DottedMap({ height: 7, width: 7, countries: ['DEU'] });
 const berlin = { lat: 52.52, lng: 13.4 };
 
+// Each dot is read back from the path of its group
+// (setkernel/dotted-world-map#183).
 const elements = (svg: string) =>
-  svg.match(/<(circle|polygon) [^>]*\/>/g) ?? [];
+  expandDotPaths(svg).match(/<(circle|polygon) [^>]*\/>/g) ?? [];
 
 // A number as getSVG writes it: with at most 3 decimals
 // (setkernel/dotted-map-next#51).
 const short = (value: number) => Number(value.toFixed(3));
 
 // The SVG holds only the tags and attributes the library writes, so no value
-// has closed its quote or its tag.
+// has closed its quote or its tag. A path's data is commands and numbers.
 const assertClean = (svg: string) => {
   expect(svg).not.toMatch(/script|alert|onload|javascript|url\(|expression/i);
   for (const tag of svg.match(/<[^<>]*>/g) ?? []) {
     expect(tag).toMatch(
-      /^<(\/svg|svg( (viewBox|xmlns|aria-hidden)="[^"]*"){3}|\/g|g (fill|data-country|data-pin)="[^"]*"|rect( (width|height|fill)="[^"]*"){3}\/|(circle|polygon)( (cx|cy|r|points|fill)="[^"]*")+\/)>$/,
+      /^<(\/svg|svg( (viewBox|xmlns|aria-hidden)="[^"]*"){3}|\/g|g (fill|data-country|data-pin)="[^"]*"|rect( (width|height|fill)="[^"]*"){3}\/|(circle|polygon)( (cx|cy|r|points|fill)="[^"]*")+\/|path d="[\d .e+Mmalvz-]*"\/)>$/,
     );
   }
   expect(svg.replace(/<[^<>]*>/g, '').trim()).toBe('');

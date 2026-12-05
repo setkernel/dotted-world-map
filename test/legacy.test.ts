@@ -187,20 +187,22 @@ describe('SVG Security Tests', () => {
 });
 
 describe('Shape Generation Tests', () => {
+  // The dots of a group are one path: two arcs for each circle, and five
+  // sides and a `z` for each hexagon (setkernel/dotted-world-map#183).
   it('Generates circles correctly', () => {
     const map = new DottedMap({ height: 5, width: 5 });
     const svg = map.getSVG({ shape: 'circle' });
-    expect(svg, 'Should generate circle elements').toContain('<circle');
-    expect(svg, 'Should have cx attribute').toContain('cx=');
-    expect(svg, 'Should have cy attribute').toContain('cy=');
-    expect(svg, 'Should have r attribute').toContain('r=');
+    expect(svg, 'Should generate a path of circles').toMatch(
+      /<path d="M[^"]*a\.3\.3 0 1 0 \.6 0 \.3\.3 0 1 0-\.6 0"\/>/,
+    );
   });
 
   it('Generates hexagons correctly', () => {
     const map = new DottedMap({ height: 5, width: 5 });
     const svg = map.getSVG({ shape: 'hexagon' });
-    expect(svg, 'Should generate polygon elements').toContain('<polygon');
-    expect(svg, 'Should have points attribute').toContain('points=');
+    expect(svg, 'Should generate a path of hexagons').toMatch(
+      /<path d="M[^"]*l\.3\.173v\.346l-\.3\.173-\.3-\.173v-\.346z"\/>/,
+    );
   });
 
   it('Rejects invalid shape', () => {

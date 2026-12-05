@@ -365,6 +365,29 @@ const sanitizeNumericValue = (value: unknown): number => {
 const short = (value: number): number =>
   sanitizeNumericValue(Math.round(value * 1000) / 1000);
 
+// Numbers of a path's `d`, each as `short` gives it: with no 0 before the
+// point (`.5`, `-.5`), and a space between two only where the second would
+// otherwise be read as part of the first (`.3.3` is 0.3 then 0.3).
+const pathNumbers = (...values: number[]): string =>
+  values
+    .map(short)
+    .join(' ')
+    .replace(/(^| |-)0\./g, '$1.')
+    .replace(/ (?=-)|(\.\d+) (?=\.)/g, '$1');
+
+// The sizes of a dot or a pin of radius `radius`, each as the SVG holds it:
+// the radius, half a side of the hexagon, and the distance from the centre to
+// its top corner. The radius is the distance from the centre to the middle of
+// a side, so the hexagon wraps the circle of the same radius: its left and
+// right sides are `radius` away, and each side is 2 × radius / √3 long. On
+// the diagonal grid, hexagons of radius 0.5 tile edge to edge. 1.x put the
+// corners 2 × radius from the centre. A dot and a pin round their sizes, and
+// their centre, alike, so a hexagon is the same shape wherever it is.
+const sizesOf = (radius: number): number[] => {
+  const halfSide = radius / Math.sqrt(3);
+  return [radius, halfSide, 2 * halfSide].map(short);
+};
+
 const notFinite = (field: string): TypeError =>
   new TypeError(`${field} must be a finite number`);
 
@@ -664,64 +687,88 @@ function createDottedMapWithoutCountries<TData>({
       // `svgOptions`, as a dot has none.
       const pinPoints = new Set<Dot | Point<TData>>(pins.values());
 
-      const getPoint = (point: Dot | Point<TData>) => {
-        const { x, y, svgOptions } = point;
-        const sanitizedX = sanitizeNumericValue(x);
-        const sanitizedY = sanitizeNumericValue(y);
+      // A pin is an element of its own, which may have its own colour and
+      // radius.
+      const getPin = (pin: Point<TData>) => {
+        const x = short(sanitizeNumericValue(pin.x));
+        const y = short(sanitizeNumericValue(pin.y));
         // A pin with no radius of its own is drawn at twice the map's, so
         // that it can be seen among the dots. A radius of 0 is its own: only
         // `undefined` takes the default.
-        const own = svgOptions && checkSvgOptions(svgOptions);
-        const pointRadius =
-          own?.radius ?? (pinPoints.has(point) ? 2 : 1) * mapRadius;
+        const own = pin.svgOptions && checkSvgOptions(pin.svgOptions);
+        const [r, side, tip] = sizesOf(own?.radius ?? 2 * mapRadius);
         // The group around the points holds the map's colour, so only a pin
         // that sets its own colour has a `fill`. A colour is never ''.
         const fill = own?.color ? ` fill="${escapeAttribute(own.color)}"` : '';
 
-        if (shape === 'circle') {
-          return `<circle cx="${short(sanitizedX)}" cy="${short(sanitizedY)}" r="${short(pointRadius)}"${fill}/>`;
-        } else {
-          // The radius is the distance from the centre to the middle of a
-          // side, so the hexagon wraps the circle of the same radius: its
-          // left and right sides are `radius` away, and each side is
-          // 2 × radius / √3 long. On the diagonal grid, hexagons of radius 0.5
-          // tile edge to edge. 1.x put the corners 2 × radius from the centre.
-          const halfSide = pointRadius / Math.sqrt(3);
+        // A hexagon's corners from the upper right, clockwise.
+        return shape === 'circle'
+          ? `<circle cx="${x}" cy="${y}" r="${r}"${fill}/>`
+          : `<polygon points="${[
+              [r, -side],
+              [r, side],
+              [0, tip],
+              [-r, side],
+              [-r, -side],
+              [0, -tip],
+            ]
+              .map(([dx, dy]) => [short(x + dx), short(y + dy)])
+              .join(' ')}"${fill}/>`;
+      };
 
-          const polyPoints = [
-            [sanitizedX + pointRadius, sanitizedY - halfSide],
-            [sanitizedX + pointRadius, sanitizedY + halfSide],
-            [sanitizedX, sanitizedY + 2 * halfSide],
-            [sanitizedX - pointRadius, sanitizedY + halfSide],
-            [sanitizedX - pointRadius, sanitizedY - halfSide],
-            [sanitizedX, sanitizedY - 2 * halfSide],
-          ];
-
-          return `<polygon points="${polyPoints
-            .map((point) => point.map(short).join(','))
-            .join(' ')}"${fill}/>`;
+      // The dots of a group are one `<path>`, with one subpath for each dot:
+      // a circle is two arcs from its left edge, and a hexagon five lines
+      // from its top corner, then a `z`. Each one ends where it started. The
+      // first one starts with `M`, and each one after it with `m`, by as much
+      // as its centre is from the one before: most of them are `m1 0`, the
+      // next dot in the row, so gzip writes thousands of dots in a few bytes.
+      // A dot's centre and sizes are the numbers of `short`, as they were
+      // when each dot was an element of its own.
+      const [dotR, dotSide, dotTip] = sizesOf(mapRadius);
+      const [startX, startY, outline] =
+        shape === 'circle'
+          ? [
+              -dotR,
+              0,
+              `a${pathNumbers(dotR, dotR, 0, 1, 0, 2 * dotR, 0, dotR, dotR, 0, 1, 0, -2 * dotR, 0)}`,
+            ]
+          : [
+              0,
+              -dotTip,
+              `l${pathNumbers(dotR, dotTip - dotSide)}v${pathNumbers(2 * dotSide)}l${pathNumbers(-dotR, dotTip - dotSide, -dotR, dotSide - dotTip)}v${pathNumbers(-2 * dotSide)}z`,
+            ];
+      const getPath = (dots: Dot[]) => {
+        let d = '';
+        // The centre before the first dot: the first move is to its start.
+        let [x0, y0] = [-startX, -startY];
+        for (const dot of dots) {
+          const [x, y] = [short(dot.x), short(dot.y)];
+          d += (d ? 'm' : 'M') + pathNumbers(x - x0, y - y0) + outline;
+          [x0, y0] = [x, y];
         }
+        return `<path d="${d}"/>`;
       };
 
       // The hooks for the page's CSS and scripts: the dots of each country in
       // a `<g data-country="…">` of their own, in the order of the country's
-      // first dot, then every pin in one `<g data-pin="">`. A group costs one
-      // element for each country, where an attribute would cost one for each
-      // dot. A map with no country data has its dots in one `<g>`. The pin
-      // group is written on a map with no pin too, so the markup has the
-      // same shape whatever pins the map has.
-      const groups = new Map<string | undefined, string>();
+      // first dot, then every pin in one `<g data-pin="">`. A map with no
+      // country data has its dots in one `<g>`. The pin group is written on
+      // a map with no pin too, so the markup has the same shape whatever pins
+      // the map has.
+      const groups = new Map<string | undefined, Dot[]>();
       let pinGroup = '';
       for (const point of mergePoints((dot) => dot)) {
         if (pinPoints.has(point)) {
-          pinGroup += getPoint(point);
+          pinGroup += getPin(point as Point<TData>);
         } else {
           const { country } = point as Dot;
-          groups.set(country, (groups.get(country) ?? '') + getPoint(point));
+          const dots = groups.get(country) ?? [];
+          dots.push(point as Dot);
+          groups.set(country, dots);
         }
       }
 
-      // Most of the SVG is its dots, thousands of them, so each is written
+      // Most of the SVG is its dots, thousands of them, so they are written
       // short: the map's colour once, on the one group that holds every
       // other group, and no white space between two elements. That group is
       // closed where the root is.
@@ -729,7 +776,8 @@ function createDottedMapWithoutCountries<TData>({
       // A country's id is never '': `readCountries` refuses it. A colour of
       // `countryColors` is the group's `color`, and its `fill` is
       // `currentColor`: the group of the map's colour may have another fill.
-      // Page CSS that sets `color` or `fill` on the group still wins over both.
+      // Page CSS that sets `color` or `fill` on the group still wins over both,
+      // and the group's path takes its colour as each dot did.
       groups.forEach((dots, country) => {
         let hook = '';
         if (country) {
@@ -739,7 +787,7 @@ function createDottedMapWithoutCountries<TData>({
             hook += ` fill="currentColor" color="${escapeAttribute(own)}"`;
           }
         }
-        drawn.push(`<g${hook}>${dots}</g>`);
+        drawn.push(`<g${hook}>${getPath(dots)}</g>`);
       });
       drawn.push(`<g data-pin="">${pinGroup}</g>`);
       // The background is part of the drawing: a rectangle over the whole

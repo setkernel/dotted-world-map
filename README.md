@@ -276,7 +276,7 @@ import world from './world.json' with { type: 'json' };
 const svg = new DottedMap({ map: world }).getSVG({ title: 'World map' });
 ```
 
-Bundled with its dependencies and this map, it is 7,678 bytes gzipped, against 43,708 bytes for the main entry. The map's settings are fixed when it is computed; pins and every `getSVG()` option still work. If the map uses `avoidOuterPins: true`, pass it to `getMapJSON` too.
+Bundled with its dependencies and this map, it is 7,904 bytes gzipped, against 43,930 bytes for the main entry. The map's settings are fixed when it is computed; pins and every `getSVG()` option still work. If the map uses `avoidOuterPins: true`, pass it to `getMapJSON` too.
 
 ### An `<img>` or a CSS background
 
@@ -480,7 +480,7 @@ writeFileSync('index.html', `<!doctype html><title>World map</title>${svg}`);
 
 ### How big is it?
 
-The main entry with its dependencies is 43,708 bytes gzipped in a browser bundle, and the `without-countries` entry with a precomputed world map is 7,678 bytes.
+The main entry with its dependencies is 43,930 bytes gzipped in a browser bundle, and the `without-countries` entry with a precomputed world map is 7,904 bytes.
 
 The SVG of the world at `height: 60` is 120,218 bytes, or 10,350 gzipped. Every size comes from [`docs/numbers.md`](https://github.com/setkernel/dotted-world-map/blob/main/docs/numbers.md), which this command writes in a clone of the repository:
 

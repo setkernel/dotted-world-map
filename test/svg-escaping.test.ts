@@ -13,6 +13,7 @@ import type {
   Shape,
   SvgSettings,
 } from '../src/without-countries.js';
+import { expandDotPaths } from './dot-paths.js';
 
 // The first is the payload of the 1.x injection through `width`. Between them
 // they hold each of the five characters that are escaped.
@@ -111,6 +112,9 @@ const readXml = (xml: string): XmlElement[] => {
 const NUMBER = String.raw`-?\d+(?:\.\d+)?(?:e[+-]\d+)?`;
 const numbers = (count: number) =>
   new RegExp(`^${NUMBER}(?:[ ,]${NUMBER}){${count - 1}}$`);
+// The data of a path: commands, and numbers written short (`.5`, `-.5`).
+const PATH_NUMBER = String.raw`-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]\d+)?`;
+const PATH_DATA = new RegExp(`^M(?:[malvz]| |${PATH_NUMBER})*$`);
 
 // Checks that the SVG is well-formed and that every number in it is a finite
 // number, then returns its markup: each kind of element with the names of its
@@ -126,6 +130,8 @@ const markupOf = (svg: string): string[] => {
       expect(values.join(' ')).toMatch(numbers(3));
     } else if (name === 'polygon') {
       expect(attributes.get('points')).toMatch(numbers(12));
+    } else if (name === 'path') {
+      expect(attributes.get('d')).toMatch(PATH_DATA);
     }
   }
 
@@ -136,11 +142,17 @@ const markupOf = (svg: string): string[] => {
 };
 
 // The markup must be that of the same map drawn from ordinary values: no
-// element and no attribute more, and none less.
+// element and no attribute more, and none less. A map with no pin has a path
+// of dots and no `<circle>`, so the two are compared with each dot read back
+// from its path as an element (setkernel/dotted-world-map#183), after the SVG
+// as written is checked.
 const expectNoNewMarkup = (svg: string, shape: Shape) => {
   const ordinary = build();
   ordinary.addPin(PARIS);
-  expect(markupOf(svg)).toEqual(markupOf(ordinary.getSVG({ shape })));
+  markupOf(svg);
+  expect(markupOf(expandDotPaths(svg))).toEqual(
+    markupOf(expandDotPaths(ordinary.getSVG({ shape }))),
+  );
 };
 
 describe('The reader these tests check the SVG with', () => {
@@ -174,6 +186,9 @@ describe('The reader these tests check the SVG with', () => {
 
   it('finds a number that is not finite', () => {
     expect(() => markupOf('<svg viewBox="0 0 NaN 5"></svg>')).toThrow();
+    expect(() =>
+      markupOf('<svg viewBox="0 0 5 5"><path d="M1 NaNa1 1 0 1 0 2 0"/></svg>'),
+    ).toThrow();
     expect(() =>
       markupOf(
         '<svg viewBox="0 0 5 5"><circle cx="Infinity" cy="0" r="1" /></svg>',

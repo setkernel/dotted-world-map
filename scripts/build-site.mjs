@@ -647,10 +647,12 @@ for (const country of countries) {
   const run = new URL(`countries/${slug}.mjs`, RUN);
   writeFileSync(run, `${source}export { svg };\n`);
   const { svg } = await import(run.href);
-  const dots = svg.match(/<circle /g).length;
   const bytes = Buffer.byteLength(svg);
-  // The same grid as the map on the page: the package keeps it.
+  // The same grid as the map on the page: the package keeps it. Its points
+  // are the dots of that map, which has no pin; the SVG draws the dots of a
+  // country as one path, so they are not counted there.
   const drawn = new DottedMap({ height, ...settings });
+  const dots = drawn.getPoints().length;
 
   // The four files.
   mkdirSync(new URL(`.${path}`, OUT), { recursive: true });

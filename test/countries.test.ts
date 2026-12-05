@@ -134,7 +134,7 @@ describe('region', () => {
   it.each(GRIDS)('leaves a %s map of open sea without a dot', (grid) => {
     const map = new DottedMap({ height: 12, region: PACIFIC, grid });
     expect(map.getPoints()).toEqual([]);
-    expect(map.getSVG({})).not.toMatch(/<circle|<polygon/);
+    expect(map.getSVG({})).not.toMatch(/<circle|<polygon|<path/);
   });
 
   const lat = { min: 0, max: 1 };

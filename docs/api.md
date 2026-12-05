@@ -374,11 +374,11 @@ What an app's bundle pays, with every dependency inside: the ES module entry bun
 
 | Bundle | Minified | Gzipped | Use Case |
 |--------|---------:|--------:|----------|
-| `dotted-world-map` and its dependency | 61,954 B | 43,708 B | Full functionality with countries |
-| `dotted-world-map/without-countries`, its dependency and a precomputed world map (`height: 60`) | 17,791 B | 7,678 B | Precomputed maps only |
+| `dotted-world-map` and its dependency | 62,364 B | 43,930 B | Full functionality with countries |
+| `dotted-world-map/without-countries`, its dependency and a precomputed world map (`height: 60`) | 18,197 B | 7,904 B | Precomputed maps only |
 | The precomputed world map alone (`getMapJSON({ height: 60 })`: default grid, no polygons) | 6,356 B | 2,430 B | The data the `without-countries` entry reads (1.x format: 124,511 B) |
 
-The published entry files on their own, without the dependency, are 57,377 B (`index.mjs`) and 6,783 B (`without-countries.mjs`) minified. `npm run size`, which CI runs, fails when the gzipped size of a published file grows by more than 10% over `size-baseline.json`.
+The published entry files on their own, without the dependency, are 57,788 B (`index.mjs`) and 7,191 B (`without-countries.mjs`) minified. `npm run size`, which CI runs, fails when the gzipped size of a published file grows by more than 10% over `size-baseline.json`.
 
 ## Performance
 
@@ -388,8 +388,8 @@ Time to build the world map on the default grid, from [`docs/numbers.md`](number
 
 | `height` | dots | first map in a fresh process (median of 5) | second map, from the cache (median of 5) |
 |---|---:|---:|---:|
-| 60 | 3,085 | 39.5 ms | 0.042 ms |
-| 100 | 8,549 | 65.2 ms | 0.047 ms |
+| 60 | 3,085 | 38.9 ms | 0.043 ms |
+| 100 | 8,549 | 66.4 ms | 0.047 ms |
 
 ### Caching
 
