@@ -9,6 +9,8 @@
     "svg-dotted-map.js": 5457,
     "svg-dotted-map.mjs": 5195,
     "svg-dotted-map-countries.js": 38426,
-    "svg-dotted-map-countries.mjs": 38072
+    "svg-dotted-map-countries.mjs": 38072,
+    "globe.js": 41576,
+    "globe.mjs": 41168
   }
 }
