@@ -79,7 +79,10 @@ export const spin = <TData>(
   const rate = browser.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     ? 0
     : speed;
-  const center = { lat: 0, lng: 0, ...settings.center };
+  // A copy of the centre, which the frames move: a centre that `getSVG`
+  // refuses is refused by the first frame.
+  const center =
+    settings.center === undefined ? { lat: 0, lng: 0 } : { ...settings.center };
   const draw = () => {
     element.innerHTML = globe.getSVG({ ...settings, center });
     onFrame?.({ ...center });

@@ -1,7 +1,7 @@
 // `dotted-world-map/globe`: the world as a dotted globe, the half of a sphere
 // of dots that faces the viewer (an orthographic view), drawn as an SVG
 // string. It needs no DOM and no GPU, so it draws on the server, at the edge,
-// in an email or an `<img>`. `spin` turns one in the browser by drawing it
+// into a file or an `<img>`. `spin` turns one in the browser by drawing it
 // again on each frame.
 import inside from '@turf/boolean-point-in-polygon';
 import { getWorld } from '../outlines';
@@ -227,7 +227,7 @@ const escape = (value: string): string =>
   value.replace(/[&<>"']/g, (char) => XML_ENTITIES[char]);
 
 // What XML 1.0 cannot hold, not even as a character reference.
-const NOT_XML = /[^\t\n\r\x20-퟿-�\u{10000}-\u{10FFFF}]/gu;
+const NOT_XML = /[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
 
 // A `title`, a `description` or a `className` as it is written: '' for none.
 const checkText = (option: string, value: unknown): string => {

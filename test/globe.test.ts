@@ -728,6 +728,9 @@ describe('spin', () => {
     expect(() => spin(element, globe, { center: { lat: 99, lng: 0 } })).toThrow(
       new RangeError('center.lat must be between -90 and 90, got 99'),
     );
+    expect(() => spin(element, globe, { center: null as any })).toThrow(
+      new TypeError('center.lat must be a finite number, got undefined'),
+    );
     expect(pending()).toBe(false);
     expect(element.innerHTML).toBe('');
   });
