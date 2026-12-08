@@ -204,8 +204,10 @@ const fromHash = () => {
 
 // The hash follows the form once it stops changing: Safari refuses more than
 // 100 history changes in 30 seconds, and a dragged slider makes more.
+// `saving` is the save that waits, if one does.
 let saving;
 const save = () => {
+  saving = undefined;
   const hash = state().toString();
   if (!hash && !location.hash.includes('=')) return;
   const url = hash ? `#${hash}` : location.pathname + location.search;
@@ -303,8 +305,9 @@ const drawGlobe = (options) => {
       }
     }
     showCode();
-    clearTimeout(saving);
-    saving = setTimeout(save, 300);
+    // A turning globe never stops changing, so the address follows it at
+    // most once a second, and a save already waiting is left to run.
+    if (saving === undefined) saving = setTimeout(save, 1000);
     frames += 1;
     const elapsed = performance.now() - since;
     if (about && elapsed >= 1000) {
