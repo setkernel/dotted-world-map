@@ -658,14 +658,14 @@ describe('spin', () => {
     expect(element.setPointerCapture).toHaveBeenCalledWith(7);
     // The disc's radius is 300 of the element's 610 pixels: a drag of 300
     // pixels turns the globe by a radian.
-    fire('pointermove', { clientX: 400, clientY: 100 });
+    fire('pointermove', { clientX: 400, clientY: 100, pointerId: 7 });
     frame(16);
     expect(frames.at(-1)!.lng).toBeCloseTo(-180 / Math.PI, 9);
     // Down by far more than 90°: the centre stops at the North Pole.
-    fire('pointermove', { clientX: 100, clientY: 5000 });
+    fire('pointermove', { clientX: 100, clientY: 5000, pointerId: 7 });
     frame(32);
     expect(frames.at(-1)).toEqual({ lat: 90, lng: 0 });
-    fire('pointerup');
+    fire('pointerup', { pointerId: 7 });
     frame(48);
     expect(pending()).toBe(false);
     expect(frames).toHaveLength(3);
@@ -682,15 +682,55 @@ describe('spin', () => {
     frame(500);
     expect(frames.at(-1)).toEqual({ lat: 0, lng: 10 });
     fire('pointerdown', { clientX: 0, clientY: 0, pointerId: 1 });
-    fire('pointermove', { clientX: -5, clientY: -3 });
+    fire('pointermove', { clientX: -5, clientY: -3, pointerId: 1 });
     frame(1000);
     expect(frames.at(-1)).toEqual({ lat: -3, lng: 15 });
-    fire('pointercancel');
+    fire('pointercancel', { pointerId: 1 });
     // The time of the drag is not turned: the clock starts again.
     frame(5000);
     expect(frames).toHaveLength(3);
     frame(5100);
     expect(frames.at(-1)!.lng).toBeCloseTo(17, 9);
+  });
+
+  it('follows the pointer that started the drag, and no other', () => {
+    const { element, frame, fire, pending } = setup();
+    const frames: { lat: number; lng: number }[] = [];
+    spin(element, globe, {
+      speed: 0,
+      onFrame: (center) => frames.push(center),
+    });
+    // A second finger lands while the first drags: it takes nothing over.
+    fire('pointerdown', { clientX: 100, clientY: 100, pointerId: 1 });
+    fire('pointerdown', { clientX: 400, clientY: 100, pointerId: 2 });
+    expect(element.setPointerCapture).toHaveBeenCalledTimes(1);
+    expect(element.setPointerCapture).toHaveBeenCalledWith(1);
+    fire('pointermove', { clientX: 700, clientY: 400, pointerId: 2 });
+    fire('pointermove', { clientX: 105, clientY: 100, pointerId: 1 });
+    frame(16);
+    // 5 of the disc's 300 pixels: 5/300 of a radian.
+    expect(frames.at(-1)!.lng).toBeCloseTo((-5 * 180) / Math.PI / 300, 9);
+    expect(frames.at(-1)!.lat).toBe(0);
+    // The second finger lifts: the first still turns the globe.
+    fire('pointerup', { pointerId: 2 });
+    fire('pointermove', { clientX: 400, clientY: 100, pointerId: 1 });
+    frame(32);
+    expect(frames.at(-1)!.lng).toBeCloseTo(-180 / Math.PI, 9);
+    // The first lifts: the drag ends, and a move draws nothing.
+    fire('pointercancel', { pointerId: 1 });
+    fire('pointermove', { clientX: 100, clientY: 100, pointerId: 1 });
+    frame(48);
+    expect(frames).toHaveLength(3);
+    expect(pending()).toBe(false);
+    // Then any pointer can start the next drag.
+    fire('pointerdown', { clientX: 0, clientY: 0, pointerId: 2 });
+    expect(element.setPointerCapture).toHaveBeenLastCalledWith(2);
+    fire('pointermove', { clientX: 0, clientY: 30, pointerId: 2 });
+    frame(64);
+    expect(frames.at(-1)).toEqual({
+      lat: expect.closeTo(18 / Math.PI, 9),
+      lng: frames[2]!.lng,
+    });
   });
 
   it('stops, from onFrame too, and leaves the element alone without drag', () => {

@@ -89,8 +89,9 @@ export const spin = <TData>(
   };
   draw();
 
-  // The drag in progress: where it started, and the centre then.
-  let held: { x: number; y: number; lat: number; lng: number } | undefined;
+  // The drag in progress: its pointer, where it started, and the centre then.
+  let held:
+    { id: number; x: number; y: number; lat: number; lng: number } | undefined;
   let last: number | undefined;
   let frame: number | undefined;
   let changed = false;
@@ -120,16 +121,24 @@ export const spin = <TData>(
 
   // A drag across the disc's radius turns the globe by a radian, so the place
   // under the pointer follows it near the centre. The disc is `height` of the
-  // `height + 1` units of the viewBox.
+  // `height + 1` units of the viewBox. One pointer drags at a time: a second
+  // finger neither moves the globe nor ends the first finger's drag.
   const down = (event: object) => {
+    if (held) return;
     const { clientX, clientY, pointerId } = event as PointerLike;
     element.setPointerCapture(pointerId);
-    held = { x: clientX, y: clientY, lat: center.lat, lng: center.lng };
+    held = {
+      id: pointerId,
+      x: clientX,
+      y: clientY,
+      lat: center.lat,
+      lng: center.lng,
+    };
     wake();
   };
   const move = (event: object) => {
-    if (!held) return;
-    const { clientX, clientY } = event as PointerLike;
+    const { clientX, clientY, pointerId } = event as PointerLike;
+    if (!held || pointerId !== held.id) return;
     const pixels =
       (Math.min(element.clientWidth, element.clientHeight) / 2) *
       (globe.height / (globe.height + 1));
@@ -142,7 +151,8 @@ export const spin = <TData>(
     changed = true;
     wake();
   };
-  const up = () => {
+  const up = (event: object) => {
+    if (!held || (event as PointerLike).pointerId !== held.id) return;
     held = undefined;
     // The turning starts again from where the drag left it, without a jump.
     last = undefined;
