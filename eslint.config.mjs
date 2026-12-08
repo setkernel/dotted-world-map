@@ -10,6 +10,7 @@ export default defineConfig(
       'without-countries.*',
       'svg-dotted-map.*',
       'svg-dotted-map-countries.*',
+      'webgl.*',
       '_site/',
       'coverage/',
     ],

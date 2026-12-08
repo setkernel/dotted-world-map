@@ -16,5 +16,9 @@ node_modules/
 /svg-dotted-map-countries.mjs
 /svg-dotted-map-countries.d.ts
 /svg-dotted-map-countries.d.mts
+/webgl.js
+/webgl.mjs
+/webgl.d.ts
+/webgl.d.mts
 TASKS.md
 /_site/
