@@ -536,18 +536,20 @@ const ROWS = [
     (r) => r.frame,
     true,
     ms,
+    true,
   ],
-].map(([name, pick, lower = false, format = String]) => ({
+].map(([name, pick, lower = false, format = String, frame = false]) => ({
   name,
   pick,
   lower,
   format,
+  frame,
 }));
 // A globe whose frame time could not be measured reads "not measured".
 const cell = (row, result) => {
   if (result.error) return 'not measured';
   const value = row.pick(result);
-  if (value === undefined && result.globeEntry && row.format === ms) {
+  if (value === undefined && result.globeEntry && row.frame) {
     return 'not measured';
   }
   return value === undefined ? 'n/a' : row.format(value);
