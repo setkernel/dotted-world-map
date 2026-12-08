@@ -277,7 +277,6 @@ const drawGlobe = (options) => {
     ...options.svg,
     center: { lat: +center.lat.toFixed(2), lng: +center.lng.toFixed(2) },
   });
-  svgText = () => globe.getSVG(settings());
   const showCode = () => {
     code.textContent = [
       "import { DottedGlobe, spin } from 'dotted-world-map/globe';\n",
@@ -318,6 +317,8 @@ const drawGlobe = (options) => {
   };
   const start = performance.now();
   spinner = spin(preview, globe, { ...options.svg, ...options.spin, onFrame });
+  // Only a globe that drew its first frame is the one on show.
+  svgText = () => globe.getSVG(settings());
   const took = performance.now() - start;
   const markup = preview.innerHTML;
   about = `${markup.split('h0').length - 1} dots, ${Math.round(markup.length / 1000)} kB a frame`;
