@@ -38,9 +38,14 @@ const SVG_MAPS = [
     {},
   ],
 ];
+// The globe's frames: `getSVG({ center })` from 20° N, its longitude turned a
+// degree a frame, as `spin` turns it.
+const GLOBE_FRAMES = 360;
+const GLOBE_CENTER = { lat: 20, lng: 0 };
 // `like`: the same API as ours, so its SVG and grid time are measured with the
 // same calls. `na`: why the SVG and grid cells of the others read "n/a".
 // `createMap`: its main entry is the API of our `svg-dotted-map` entry.
+// `globe`: its main entry draws a globe, as our `globe` entry does.
 const ALTERNATIVES = [
   { name: 'dotted-map', version: '3.1.0', like: true },
   {
@@ -52,6 +57,7 @@ const ALTERNATIVES = [
   {
     name: 'cobe',
     version: '2.1.0',
+    globe: true,
     na: 'draws a WebGL globe on a canvas: it makes no SVG and builds no grid of this kind',
   },
 ];
@@ -201,6 +207,43 @@ console.log(JSON.stringify([built - start, performance.now() - built]));`;
       cached: median(runs.map(([, cached]) => cached)),
     };
   });
+// Each run is a fresh Node process that imports the globe entry, times the
+// first `new DottedGlobe({ height })`, which builds the sphere's grid, then
+// each of GLOBE_FRAMES frames, and gives their median.
+const globeTimes = (entry) =>
+  HEIGHTS.map((height) => {
+    const script = `import { DottedGlobe } from ${JSON.stringify(pathToFileURL(entry).href)};
+const start = performance.now();
+const globe = new DottedGlobe({ height: ${height} });
+const built = performance.now() - start;
+const frames = [];
+for (let lng = 0; lng < ${GLOBE_FRAMES}; lng += 1) {
+  const t = performance.now();
+  globe.getSVG({ center: { lat: ${GLOBE_CENTER.lat}, lng: ${GLOBE_CENTER.lng} + lng } });
+  frames.push(performance.now() - t);
+}
+frames.sort((a, b) => a - b);
+console.log(JSON.stringify([built, frames[Math.floor(frames.length / 2)]]));`;
+    const runs = Array.from({ length: RUNS }, () =>
+      JSON.parse(
+        execFileSync(
+          process.execPath,
+          ['--input-type=module', '--eval', script],
+          { encoding: 'utf8' },
+        ),
+      ),
+    );
+    return {
+      built: median(runs.map(([built]) => built)),
+      frame: median(runs.map(([, frame]) => frame)),
+    };
+  });
+// The frame at GLOBE_CENTER: its size, and its dots (each is `M x y h0`).
+const globeFrames = ({ DottedGlobe }) =>
+  HEIGHTS.map((height) => {
+    const svg = new DottedGlobe({ height }).getSVG({ center: GLOBE_CENTER });
+    return { dots: svg.match(/h0/g).length, ...sizes(Buffer.from(svg)) };
+  });
 
 const measureOurs = async (work) => {
   const pkg = readJSON(join(root, 'package.json'));
@@ -217,6 +260,7 @@ const measureOurs = async (work) => {
   const lib = await import(pathToFileURL(entry).href);
   const mapJSON = lib.getMapJSON(PRECOMPUTED);
   const lock = readJSON(join(root, 'package-lock.json'));
+  const globeEntry = join(root, esmEntry({ exports: pkg.exports['./globe'] }));
   return {
     label: `${pkg.name} ${pkg.version}`,
     entryFile: esmEntry(pkg).replace(/^\.\//, ''),
@@ -231,6 +275,9 @@ const measureOurs = async (work) => {
       join(root, esmEntry({ exports: pkg.exports['./svg-dotted-map'] })),
       work,
     ),
+    globe: await bundle(globeEntry, work),
+    globeFrames: globeFrames(await import(pathToFileURL(globeEntry).href)),
+    globeTimes: globeTimes(globeEntry),
     precomputed: sizes(Buffer.from(mapJSON)),
     directDeps: Object.keys(pkg.dependencies ?? {}),
     installed: Object.entries(lock.packages).filter(
@@ -283,6 +330,7 @@ const measureAlternative = async (alt, work) => {
     license: pkg.license ?? 'not set in package.json',
   };
   if (alt.createMap) result.createMap = result.bundle;
+  if (alt.globe) result.globe = result.bundle;
   if (alt.like) {
     const lib = await import(pathToFileURL(entry).href);
     const light = join(
@@ -362,6 +410,11 @@ const ROWS = [
   [
     'svg-dotted-map `createMap` bundled with its dependencies, minified: gzip bytes',
     (r) => r.createMap?.gzip,
+    true,
+  ],
+  [
+    'a globe bundled with its dependencies, minified: gzip bytes',
+    (r) => r.globe?.gzip,
     true,
   ],
   ['runtime dependencies in package.json', (r) => r.directDeps.length, true],
@@ -474,6 +527,12 @@ ${table(
       ours.createMap.brotli,
     ],
     [
+      '`globe` (`DottedGlobe` and `spin`) and its dependencies',
+      ours.globe.bytes,
+      ours.globe.gzip,
+      ours.globe.brotli,
+    ],
+    [
       'the precomputed world map at height 60 alone (`getMapJSON({ height: 60 })`)',
       ours.precomputed.bytes,
       ours.precomputed.gzip,
@@ -518,6 +577,35 @@ ${table(
     `world, height ${height}`,
     ms(ours.times[i].fresh),
     ms(ours.times[i].cached),
+  ]),
+)}
+
+## Globe
+
+\`dotted-world-map/globe\`: \`new DottedGlobe({ height })\` builds the grid of the
+sphere once, and each frame is one \`getSVG({ center })\`. The frames turn the
+centre a degree of longitude each, from ${GLOBE_CENTER.lat}° N ${GLOBE_CENTER.lng}° E, ${GLOBE_FRAMES} of them, as
+\`spin\` turns a globe. "First globe" is the first \`new DottedGlobe({ height })\`
+in a new Node process; "one frame" is the median frame of that process. Both are
+the median of ${RUNS} processes, on the CPU above. The frame's size and dots are
+those of the view from ${GLOBE_CENTER.lat}° N ${GLOBE_CENTER.lng}° E, at the default options.
+
+${table(
+  [
+    'globe',
+    `first globe, fresh process (median of ${RUNS})`,
+    `one frame (median of ${RUNS})`,
+    'frame: dots',
+    'frame: bytes',
+    'frame: gzip bytes',
+  ],
+  HEIGHTS.map((height, i) => [
+    `world, height ${height}`,
+    ms(ours.globeTimes[i].built),
+    ms(ours.globeTimes[i].frame),
+    ours.globeFrames[i].dots,
+    ours.globeFrames[i].bytes,
+    ours.globeFrames[i].gzip,
   ]),
 )}
 
