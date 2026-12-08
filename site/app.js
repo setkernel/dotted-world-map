@@ -263,6 +263,9 @@ const drawGlobe = (options) => {
     );
     return;
   }
+  // The globe on show stops first: if these options throw, its last frame
+  // stays, marked stale, and the status keeps the error.
+  stopSpinning();
   const { DottedGlobe, spin } = globeEntry;
   const globe = new DottedGlobe(options.map);
   for (const pin of options.pins) globe.addPin(pin);
@@ -310,7 +313,6 @@ const drawGlobe = (options) => {
       since = performance.now();
     }
   };
-  stopSpinning();
   const start = performance.now();
   spinner = spin(preview, globe, { ...options.svg, ...options.spin, onFrame });
   const took = performance.now() - start;
