@@ -386,6 +386,8 @@ Measured on 2026-12-04 by `node scripts/measure.mjs`, which writes [`docs/number
 
 Pick dotted-map for a projection other than Mercator or a smaller gzipped SVG, svg-dotted-map to draw the points yourself with no dependencies, cobe for a spinning globe in the browser, and this package for an SVG of dots or hexagons that page CSS and screen readers can work with. The [comparison page](https://dotted-world-map.com/compare/) has every measured row.
 
+Moving from one of them? Each of these pages shows the import that changes, what stays the same, what differs and the measured comparison: [dotted-map](https://dotted-world-map.com/migrate/dotted-map/), [svg-dotted-map](https://dotted-world-map.com/migrate/svg-dotted-map/), [Magic UI's Dotted Map](https://dotted-world-map.com/migrate/magic-ui/) and [Aceternity UI's World Map](https://dotted-world-map.com/migrate/aceternity/).
+
 Coming from svg-dotted-map, or Magic UI's Dotted Map? `import { createMap } from 'dotted-world-map/svg-dotted-map'` has the same `createMap`, so only the import changes: [Migrating from `svg-dotted-map`](https://github.com/setkernel/dotted-world-map/blob/main/docs/migrating-from-svg-dotted-map.md) says what differs.
 
 ## FAQ
