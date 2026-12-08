@@ -388,6 +388,8 @@ Pick dotted-map for a projection other than Mercator or a smaller gzipped SVG, s
 
 Coming from svg-dotted-map, or Magic UI's Dotted Map? `import { createMap } from 'dotted-world-map/svg-dotted-map'` has the same `createMap`, so only the import changes: [Migrating from `svg-dotted-map`](https://github.com/setkernel/dotted-world-map/blob/main/docs/migrating-from-svg-dotted-map.md) says what differs.
 
+Coming from dotted-map 3.x? dotted-world-map runs dotted-map 3.x code with the import changed; a `projection` other than Mercator is ignored, and some defaults differ: [Migrating from `dotted-map`](https://github.com/setkernel/dotted-world-map/blob/main/docs/migrating-from-dotted-map.md) says what looks different.
+
 ## FAQ
 
 ### How do I make a dotted world map in React?

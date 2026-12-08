@@ -50,6 +50,8 @@ const json = getMapJSON({ height: 60, grid: 'vertical' });
 
 The quick start of `dotted-map` 3.1.0's README runs on 2.0 with only the import changed: it passes `grid`, `radius`, `color`, `shape` and `backgroundColor`, so none of the new defaults apply. The map comes out wider, because 2.0 draws more of the world (next section).
 
+Every code example of that README runs on 2.0 with only the import changed, and returns an SVG or the JSON of a map: the quick start, both steps of precomputing the map (the React component draws the map the first step wrote) and the three `projection` examples, which draw Mercator. Its option objects compile against 2.0's types, but for `projection`. [`test/dotted-map.test.ts`](../test/dotted-map.test.ts) runs each example as published, checks the types against `dotted-map`'s own, and pins the differences that the next section's table lists.
+
 ## What looks different with no code change
 
 | What | `dotted-map` 3.1.0 | 2.0 | To keep the 3.x look |
@@ -93,6 +95,7 @@ The defaults and the renders that chose them are in [`docs/design/options-2.0.md
 - **`projection`**, and its `center`. 2.0 draws Web Mercator only, and ignores the option: `new DottedMap({ height: 60, projection: { name: 'robinson' } })` draws the same map as `new DottedMap({ height: 60 })`. If you use a projection other than `mercator`, stay on `dotted-map`.
 - **`DottedMapWithoutCountries` as a named export of the main entry.** Import the default export of `dotted-world-map/without-countries`.
 - **The TypeScript names `DottedMapSettings`, `Projection` and `ProjectionName`.** `DottedMapSettings` is `Settings` in 2.0. `MapSettings`, `Point` and `Region` keep their names; a `Point` is a pin, and a dot of the grid is a `GridDot`.
+- **An `addPin` typed to always return a point.** 2.0's `addPin` returns `Point | undefined`, because `avoidOuterPins` can reject a pin. With `strict`, TypeScript reports `map.addPin(pin).x`: write `map.addPin(pin)?.x`, or check the result first.
 
 ## What you gain
 
