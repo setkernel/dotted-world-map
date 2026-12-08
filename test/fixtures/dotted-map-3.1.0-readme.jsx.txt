@@ -1,0 +1,95 @@
+// @@ usage
+import fs from 'fs';
+import DottedMap from 'dotted-map';
+
+const map = new DottedMap({ height: 60, grid: 'diagonal' });
+
+map.addPin({
+  lat: 40.73061,
+  lng: -73.935242,
+  svgOptions: { color: '#d6ff79', radius: 0.4 },
+});
+map.addPin({
+  lat: 48.8534,
+  lng: 2.3488,
+  svgOptions: { color: '#fffcf2', radius: 0.4 },
+});
+
+const svgMap = map.getSVG({
+  radius: 0.22,
+  color: '#423B38',
+  shape: 'circle',
+  backgroundColor: '#020300',
+});
+
+fs.writeFileSync('./map.svg', svgMap);
+// @@ precompute
+// So you do this first step only once, when developing your app
+import { getMapJSON } from 'dotted-map';
+
+// This function accepts the same arguments as DottedMap in the example above.
+const mapJsonString = getMapJSON({ height: 60, grid: 'diagonal' });
+console.log(mapJsonString);
+
+// This string will contain everything about the grid. You will need to copy
+// and include it in your front.
+// @@ component
+// Now we are in your app, let’s imagine it’s a React app
+
+// This import doesn’t include coordinates of countries: it’s lighter
+// that 'dotted-map', so especially useful in fronts.
+// However, you must give it a map you have pre-computed before.
+import DottedMap from 'dotted-map/without-countries';
+
+// Basically myMap.js contains something like:
+//
+// const MyMapString = 'the string mapJsonString that you got on the first step';
+// export default MyMapString;
+import MyMapString from './myMap';
+
+const MyComponent = () => {
+  // It’s safe to re-create the map at each render, because of the
+  // pre-computation it’s super fast ⚡️
+  const map = new DottedMap({ map: JSON.parse(MyMapString) });
+
+  map.addPin({
+    lat: 40.73061,
+    lng: -73.935242,
+    svgOptions: { color: '#d6ff79', radius: 0.4 },
+  });
+
+  const svgMap = map.getSVG({
+    radius: 0.22,
+    color: '#423B38',
+    shape: 'circle',
+    backgroundColor: '#020300',
+  });
+
+  return (
+    <div>
+      <img src={`data:image/svg+xml;utf8,${encodeURIComponent(svgMap)}`} />
+    </div>
+  );
+};
+
+export default MyComponent;
+// @@ projection
+const map = new DottedMap({
+  height: 60,
+  grid: 'diagonal',
+  projection: { name: 'robinson' },
+});
+// @@ projection-orthographic
+// Orthographic projection centered on North America
+const map = new DottedMap({
+  height: 60,
+  grid: 'diagonal',
+  projection: { name: 'orthographic', center: { lat: 40, lng: -100 } },
+});
+
+// @@ projection-pacific
+// Robinson projection centered on the Pacific
+const map = new DottedMap({
+  height: 60,
+  projection: { name: 'robinson', center: { lat: 0, lng: 150 } },
+});
