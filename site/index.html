@@ -54,6 +54,7 @@
     <link rel="stylesheet" href="styles.css" />
     <!--importmap-->
     <script type="module" src="app.js"></script>
+    <script type="module" src="globe.js"></script>
   </head>
   <body>
     <header class="bar">
@@ -117,6 +118,12 @@ const svg = map.getSVG({ shape: 'circle', radius: 0.3, color: '#1f2328' });</cod
           only the options you changed: the empty fields show the defaults.
           The address bar keeps your settings, so its link draws the same map.
         </p>
+        <div class="presets modes" role="group" aria-labelledby="modes-label">
+          <span id="modes-label">Draw</span>
+          <button type="button" data-mode="map" aria-pressed="true"><strong>SVG map</strong> <code>new DottedMap()</code></button>
+          <button type="button" data-mode="globe" aria-pressed="false"><strong>WebGL globe</strong> <code>createGlobe()</code>, cobe's options</button>
+        </div>
+        <div id="map-play">
         <div class="presets" role="group" aria-labelledby="presets-label">
           <span id="presets-label">Start from a preset</span>
           <button type="button" data-preset="offices"><strong>Offices</strong> City pins on a dark world</button>
@@ -185,6 +192,66 @@ const svg = map.getSVG({ shape: 'circle', radius: 0.3, color: '#1f2328' });</cod
               </p>
             </div>
           </div>
+        </div>
+        </div>
+        <div id="globe-play" hidden>
+        <div class="presets" role="group" aria-labelledby="globe-presets-label">
+          <span id="globe-presets-label">Start from a preset</span>
+          <button type="button" data-globe-preset="readme"><strong>cobe's README</strong> Its Quick Start options</button>
+          <button type="button" data-globe-preset="night"><strong>Night</strong> Light dots, offices and routes</button>
+          <button type="button" data-globe-preset="flat"><strong>Flat</strong> <code>flatten: 1</code></button>
+        </div>
+        <div class="play-body">
+          <form class="controls" id="globe-controls">
+            <fieldset>
+              <legend><strong>Globe</strong> <code>createGlobe(canvas, {…})</code></legend>
+              <label class="check"><input type="checkbox" name="spin" checked />spin with <code>onRender</code></label>
+              <label class="range"><code>phi</code><input name="phi" type="range" min="0" max="6.28" step="0.01" value="0" /><output id="phi-value">0</output></label>
+              <label class="range"><code>theta</code><input name="theta" type="range" min="-1.57" max="1.57" step="0.01" value="0" /><output id="theta-value">0</output></label>
+              <label class="range"><code>scale</code><input name="scale" type="range" min="0.5" max="2" step="0.01" value="1" /><output id="scale-value">1</output></label>
+              <label class="range"><code>flatten</code><input name="flatten" type="range" min="0" max="1" step="0.01" value="0" /><output id="flatten-value">0</output></label>
+            </fieldset>
+            <fieldset>
+              <legend><strong>Dots</strong></legend>
+              <label><code>mapSamples</code><input name="mapSamples" type="number" min="1000" max="100000" step="1000" value="10000" /></label>
+              <label class="range"><code>mapBrightness</code><input name="mapBrightness" type="range" min="0" max="12" step="0.1" value="1" /><output id="mapBrightness-value">1</output></label>
+              <label class="range"><code>mapBaseBrightness</code><input name="mapBaseBrightness" type="range" min="0" max="1" step="0.01" value="0" /><output id="mapBaseBrightness-value">0</output></label>
+              <label class="range"><code>diffuse</code><input name="diffuse" type="range" min="0.1" max="3" step="0.1" value="1" /><output id="diffuse-value">1</output></label>
+              <label class="range"><code>dark</code><input name="dark" type="range" min="0" max="1" step="0.01" value="0" /><output id="dark-value">0</output></label>
+              <label class="range"><code>opacity</code><input name="opacity" type="range" min="0" max="1" step="0.01" value="1" /><output id="opacity-value">1</output></label>
+              <div class="pair">
+                <label><code>baseColor</code><input name="baseColor" type="color" value="#ffffff" /></label>
+                <label><code>glowColor</code><input name="glowColor" type="color" value="#ffffff" /></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend><strong>Markers and arcs</strong></legend>
+              <label><span><code>markers</code>: lat, lng, size, one per line</span><textarea name="markers" rows="3" placeholder="48.86, 2.35, 0.05" spellcheck="false"></textarea></label>
+              <label><span><code>arcs</code>: from lat, lng, to lat, lng, one per line</span><textarea name="arcs" rows="2" placeholder="48.86, 2.35, 35.68, 139.69" spellcheck="false"></textarea></label>
+              <div class="pair">
+                <label><code>markerColor</code><input name="markerColor" type="color" value="#ff8000" /></label>
+                <label><code>arcColor</code><input name="arcColor" type="color" value="#4d99ff" /></label>
+              </div>
+              <label class="range"><code>arcWidth</code><input name="arcWidth" type="range" min="0" max="4" step="0.1" value="1" /><output id="arcWidth-value">1</output></label>
+              <label class="range"><code>arcHeight</code><input name="arcHeight" type="range" min="0" max="1" step="0.01" value="0.2" /><output id="arcHeight-value">0.2</output></label>
+              <label class="range"><code>markerElevation</code><input name="markerElevation" type="range" min="0" max="0.2" step="0.01" value="0.05" /><output id="markerElevation-value">0.05</output></label>
+            </fieldset>
+            <button type="reset">Reset to the defaults</button>
+          </form>
+          <div class="stage">
+            <figure class="map preview globe" aria-labelledby="globe-title">
+              <canvas id="globe-canvas" width="600" height="600"></canvas>
+              <figcaption><strong id="globe-title">Preview</strong> <span id="globe-status" role="status"></span></figcaption>
+            </figure>
+            <div class="code">
+              <pre><code id="globe-code"></code></pre>
+              <p>
+                The <a href="/webgl-globe/">WebGL globe guide</a> lists each
+                of cobe's options and what differs.
+              </p>
+            </div>
+          </div>
+        </div>
         </div>
       </section>
 

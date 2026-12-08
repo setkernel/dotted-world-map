@@ -86,11 +86,20 @@ cpSync(SITE, OUT, {
 });
 
 // The playground (app.js) runs the built ESM entry, which imports packages by
-// name, so the page gets an import map to copies of them in lib/.
-const IMPORTS = { 'dotted-world-map': './lib/dotted-world-map.js' };
+// name, so the page gets an import map to copies of them in lib/. Its globe
+// mode (globe.js) and the WebGL globe guide run the webgl entry, which
+// imports nothing.
+const IMPORTS = {
+  'dotted-world-map': './lib/dotted-world-map.js',
+  'dotted-world-map/webgl': './lib/dotted-world-map-webgl.js',
+};
 cpSync(
   new URL('../index.mjs', import.meta.url),
   new URL('lib/dotted-world-map.js', OUT),
+);
+cpSync(
+  new URL('../webgl.mjs', import.meta.url),
+  new URL('lib/dotted-world-map-webgl.js', OUT),
 );
 for (const name of [
   '@turf/boolean-point-in-polygon',
@@ -234,6 +243,7 @@ const GUIDES = [
   'vue',
   'svelte',
   'astro',
+  'webgl-globe',
   'compare',
   'migrate/dotted-map',
   'migrate/svg-dotted-map',

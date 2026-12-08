@@ -43,6 +43,19 @@ export default defineConfig(
     },
   },
   {
+    // The browser code of the WebGL globe guide, shown and not run: cobe's
+    // README code, kept as it is written there.
+    files: ['site/pages/**/*.js'],
+    languageOptions: { globals: { document: 'readonly' } },
+    rules: {
+      'prefer-const': 'off',
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { varsIgnorePattern: '^globe$' },
+      ],
+    },
+  },
+  {
     // The examples of the site's guide pages: scripts/build-site.mjs runs
     // them, in Node.js or as an edge function, and reads their `svg`.
     files: ['site/pages/**/*.mjs'],

@@ -152,9 +152,11 @@ const apply = (params) => {
   }
 };
 
-// Only a hash with settings is ours: a link to #playground stays as it is.
+// Only a hash with settings is ours: a link to #playground stays as it is,
+// and a hash of the globe mode (globe.js) is the globe's.
+const globeHash = () => location.hash.startsWith('#mode=globe');
 const fromHash = () => {
-  if (location.hash.includes('=')) {
+  if (location.hash.includes('=') && !globeHash()) {
     apply(new URLSearchParams(location.hash.slice(1)));
     return true;
   }
@@ -164,6 +166,7 @@ const fromHash = () => {
 // 100 history changes in 30 seconds, and a dragged slider makes more.
 let saving;
 const save = () => {
+  if (globeHash()) return;
   const hash = state().toString();
   if (!hash && !location.hash.includes('=')) return;
   const url = hash ? `#${hash}` : location.pathname + location.search;
