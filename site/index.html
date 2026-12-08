@@ -123,37 +123,51 @@ const svg = map.getSVG({ shape: 'circle', radius: 0.3, color: '#1f2328' });</cod
           <button type="button" data-preset="markets"><strong>Markets</strong> Your countries in colour</button>
           <button type="button" data-preset="continent"><strong>Continent</strong> A region in hexagons</button>
           <button type="button" data-preset="country"><strong>Country</strong> One country and its cities</button>
+          <button type="button" data-preset="globe"><strong>Globe</strong> Routes on a globe you can turn</button>
         </div>
         <div class="play-body">
           <form class="controls" id="controls">
+            <fieldset class="seg">
+              <legend><strong>Draw</strong></legend>
+              <label><input type="radio" name="mode" value="map" checked />a map</label>
+              <label><input type="radio" name="mode" value="globe" />a globe <code>dotted-world-map/globe</code></label>
+            </fieldset>
             <fieldset data-call="map">
-              <legend><strong>Map</strong> <code>new DottedMap({…})</code></legend>
+              <legend><strong data-mode="map">Map</strong> <code data-mode="map">new DottedMap({…})</code><strong data-mode="globe">Globe</strong> <code data-mode="globe">new DottedGlobe({…})</code></legend>
               <div class="pair">
                 <label><code>height</code><input name="height" type="number" min="1" value="60" data-keep /></label>
-                <label><code>width</code><input name="width" type="number" min="1" data-keep /></label>
+                <label data-mode="map"><code>width</code><input name="width" type="number" min="1" data-keep /></label>
               </div>
-              <label><code>countries</code><input name="countries" placeholder="FRA, DEU" spellcheck="false" autocomplete="off" /></label>
-              <fieldset class="pair">
+              <label data-mode="map"><code>countries</code><input name="countries" placeholder="FRA, DEU" spellcheck="false" autocomplete="off" /></label>
+              <fieldset class="pair" data-mode="map">
                 <legend><code>region</code>, in degrees</legend>
                 <label><code>lat.min</code><input name="region.lat.min" type="number" step="any" placeholder="-56" /></label>
                 <label><code>lat.max</code><input name="region.lat.max" type="number" step="any" placeholder="71" /></label>
                 <label><code>lng.min</code><input name="region.lng.min" type="number" step="any" placeholder="-179" /></label>
                 <label><code>lng.max</code><input name="region.lng.max" type="number" step="any" placeholder="179" /></label>
               </fieldset>
-              <fieldset class="seg">
+              <fieldset class="seg" data-mode="map">
                 <legend><code>grid</code></legend>
                 <label><input type="radio" name="grid" value="diagonal" checked />diagonal</label>
                 <label><input type="radio" name="grid" value="vertical" />vertical</label>
               </fieldset>
-              <label class="check"><input type="checkbox" name="avoidOuterPins" /><code>avoidOuterPins</code></label>
+              <label class="check" data-mode="map"><input type="checkbox" name="avoidOuterPins" /><code>avoidOuterPins</code></label>
             </fieldset>
             <fieldset data-call="svg">
               <legend><strong>SVG</strong> <code>getSVG({…})</code></legend>
-              <fieldset class="seg">
+              <fieldset class="seg" data-mode="map">
                 <legend><code>shape</code></legend>
                 <label><input type="radio" name="shape" value="circle" checked />circle</label>
                 <label><input type="radio" name="shape" value="hexagon" />hexagon</label>
               </fieldset>
+              <fieldset class="pair" data-mode="globe">
+                <legend><code>center</code>, in degrees: drag the globe to turn it</legend>
+                <label><code>lat</code><input name="center.lat" type="number" min="-90" max="90" step="any" placeholder="0" /></label>
+                <label><code>lng</code><input name="center.lng" type="number" step="any" placeholder="0" /></label>
+              </fieldset>
+              <label class="range" data-mode="globe"><code>limb.size</code><input name="limb.size" type="range" min="0" max="1" step="0.05" value="0.5" /><output id="limb-size-value">0.5</output></label>
+              <label class="range" data-mode="globe"><code>limb.opacity</code><input name="limb.opacity" type="range" min="0" max="1" step="0.05" value="1" /><output id="limb-opacity-value">1</output></label>
+              <label class="check" data-mode="globe"><input type="checkbox" name="outline" /><code>outline</code></label>
               <label class="range"><code>radius</code><input name="radius" type="range" min="0.05" max="0.6" step="0.01" value="0.3" /><output id="radius-value">0.3</output></label>
               <label><code>color</code><input name="color" placeholder="currentColor" spellcheck="false" /></label>
               <label><code>backgroundColor</code><input name="backgroundColor" placeholder="none" spellcheck="false" /></label>
@@ -167,6 +181,15 @@ const svg = map.getSVG({ shape: 'circle', radius: 0.3, color: '#1f2328' });</cod
               <label><span><code>lat, lng, data.name</code> one pin per line</span><textarea name="pins" rows="3" placeholder="48.86, 2.35, Paris" spellcheck="false"></textarea></label>
               <label><code>svgOptions.color</code><input name="svgOptions.color" placeholder="the map's color" spellcheck="false" /></label>
               <label><code>svgOptions.radius</code><input name="svgOptions.radius" type="number" min="0" step="0.05" placeholder="0.6" /></label>
+            </fieldset>
+            <fieldset data-call="arc" data-mode="globe">
+              <legend><strong>Arcs</strong> <code>addArc({…})</code></legend>
+              <label><span><code>from lat, lng, to lat, lng</code> one arc per line</span><textarea name="arcs" rows="3" placeholder="51.51, -0.13, 40.71, -74.01" spellcheck="false"></textarea></label>
+              <label><code>svgOptions.color</code><input name="arcColor" placeholder="the globe's color" spellcheck="false" /></label>
+            </fieldset>
+            <fieldset data-call="spin" data-mode="globe">
+              <legend><strong>Turn</strong> <code>spin(element, globe, {…})</code></legend>
+              <label><span><code>speed</code>, degrees a second</span><input name="speed" type="number" step="any" placeholder="10" /></label>
             </fieldset>
             <button type="reset">Reset to the defaults</button>
           </form>

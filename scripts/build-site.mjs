@@ -85,12 +85,20 @@ cpSync(SITE, OUT, {
   filter: (src) => src !== sources && !src.startsWith(sources + sep),
 });
 
-// The playground (app.js) runs the built ESM entry, which imports packages by
-// name, so the page gets an import map to copies of them in lib/.
-const IMPORTS = { 'dotted-world-map': './lib/dotted-world-map.js' };
+// The playground (app.js) runs the built ESM entries, the main one and the
+// globe, which import packages by name, so the page gets an import map to
+// copies of them in lib/.
+const IMPORTS = {
+  'dotted-world-map': './lib/dotted-world-map.js',
+  'dotted-world-map/globe': './lib/dotted-world-map-globe.js',
+};
 cpSync(
   new URL('../index.mjs', import.meta.url),
   new URL('lib/dotted-world-map.js', OUT),
+);
+cpSync(
+  new URL('../globe.mjs', import.meta.url),
+  new URL('lib/dotted-world-map-globe.js', OUT),
 );
 for (const name of [
   '@turf/boolean-point-in-polygon',
@@ -225,6 +233,7 @@ const GUIDES = [
   'hexagon-map',
   'pins',
   'highlight-countries',
+  'globe',
   'dark-mode',
   'server-and-edge',
   'react',

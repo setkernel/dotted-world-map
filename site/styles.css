@@ -307,6 +307,13 @@ pre {
   border: 0;
 }
 
+/* The fields of the other mode are hidden: a map's while a globe is drawn,
+   and a globe's otherwise, before the script runs too. */
+.controls[data-mode='globe'] [data-mode='map'],
+.controls:not([data-mode='globe']) [data-mode='globe'] {
+  display: none;
+}
+
 .controls > fieldset {
   padding-bottom: 1.5rem;
   margin-bottom: 1.5rem;

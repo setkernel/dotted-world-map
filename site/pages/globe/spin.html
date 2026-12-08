@@ -1,0 +1,15 @@
+<div id="globe" style="max-width: 32rem"></div>
+<script type="module">
+  // With a bundler, or an import map to the package's globe.mjs.
+  import { DottedGlobe, spin } from 'dotted-world-map/globe';
+
+  const globe = new DottedGlobe({ height: 60 });
+  globe.addPin({ lat: 51.51, lng: -0.13, svgOptions: { color: '#e8590c' } });
+
+  const spinner = spin(document.getElementById('globe'), globe, {
+    center: { lat: 25, lng: 0 },
+    speed: 10,
+    outline: true,
+  });
+  // spinner.stop() stops it, and leaves the last frame drawn.
+</script>
