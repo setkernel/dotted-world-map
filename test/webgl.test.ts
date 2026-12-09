@@ -377,6 +377,32 @@ describe('the SVG globe', () => {
       ),
     ).toBeGreaterThan(200);
   });
+
+  it('writes only a positive finite number as its size', () => {
+    // From JavaScript or JSON, a string would be written into the root as it
+    // is, and could add an attribute such as `onload`.
+    const attack = '10" onload="alert(1)';
+    for (const [option, value] of [
+      ['width', attack],
+      ['height', attack],
+      ['width', 0],
+      ['height', -1],
+      ['width', NaN],
+      ['height', Infinity],
+    ] as const) {
+      expect(
+        () => getGlobeSVG({ [option]: value, mapSamples: 10 } as COBEOptions),
+        `${option}: ${value}`,
+      ).toThrow(
+        new RangeError(
+          `${option} must be a positive finite number, got ${typeof value === 'number' ? value : 'string'}`,
+        ),
+      );
+    }
+    expect(
+      getGlobeSVG({ width: 300, height: null, mapSamples: 10 } as never),
+    ).toMatch(/^<svg [^>]* viewBox="0 0 300 600" width="300" height="600"/);
+  });
 });
 
 describe('createGlobe with WebGL', () => {
@@ -660,5 +686,33 @@ describe('CSS anchors of markers and arcs with an id', () => {
     expect(style.textContent).toBe(':root{}');
     globe.destroy();
     expect(head.children).toEqual([]);
+  });
+
+  it('escapes an id, so that it names the anchor and adds no CSS rule', () => {
+    // An id from a page's data, such as a place's name, could otherwise
+    // close `:root{` and add a rule for the whole page.
+    const canvas = mount('none');
+    globeOf(canvas, {
+      width: 100,
+      height: 100,
+      markers: [
+        { location: [0, -90], size: 0.05, id: 'x;}body{display:none}' },
+        { location: [0, -90], size: 0.05, id: 'Zürich_2-a' },
+      ],
+      arcs: [{ from: [0, -100], to: [0, -80], id: 'a b' }],
+    });
+    const names = canvas
+      .parentElement!.children.filter((child) =>
+        child.style.cssText.includes('anchor-name'),
+      )
+      .map((div) => div.style.cssText.split('anchor-name:')[1]);
+    expect(names).toEqual([
+      '--cobe-x\\3b \\7d body\\7b display\\3a none\\7d ',
+      '--cobe-Zürich_2-a',
+      '--cobe-arc-a\\20 b',
+    ]);
+    expect(head.children[0].textContent).toBe(
+      ':root{--cobe-visible-x\\3b \\7d body\\7b display\\3a none\\7d :1;--cobe-visible-Zürich_2-a:1;--cobe-visible-arc-a\\20 b:1;}',
+    );
   });
 });
