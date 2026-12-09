@@ -3,7 +3,8 @@
 // loads the first time, and turns it with the entry's `spin`: by dragging,
 // and on its own. Run npm run build && npm run site, then serve _site/.
 /* global document, navigator, performance, requestAnimationFrame, cancelAnimationFrame,
-   location, history, window, setTimeout, clearTimeout, URL, URLSearchParams, Blob, RadioNodeList */
+   location, history, window, setTimeout, clearTimeout, URL, URLSearchParams, Blob, RadioNodeList,
+   MutationObserver */
 import { DottedMap } from 'dotted-world-map';
 
 // The presets, as the fields they change: each is a starting point that looks
@@ -46,7 +47,7 @@ const PRESETS = {
     title: 'Our stores in Japan',
   },
   globe: {
-    mode: 'globe',
+    draw: 'globe',
     'center.lat': '30',
     'center.lng': '-30',
     'limb.size': '0.4',
@@ -69,13 +70,15 @@ const copied = document.getElementById('copied');
 const region = [...form.querySelectorAll('[name^="region."]')];
 const centre = [...form.querySelectorAll('[name^="center."]')];
 
-// The mode, map or globe. A field belongs to it unless it, or a part of the
-// form around it, is marked with the other one; styles.css hides the fields
-// of the other mode.
-const mode = () => form.elements.mode.value;
+// The mode, map or globe: the form's "Draw" field. A field belongs to it
+// unless it, or a part of the form around it, is marked with the other one;
+// styles.css hides the fields of the other mode. The names are `draw`, not
+// `mode`: the buttons above the form (globe.js) own `data-mode` and
+// "#mode=globe" for the WebGL globe.
+const mode = () => form.elements.draw.value;
 const inMode = (el) => {
-  const owner = el.closest('[data-mode]');
-  return !owner || owner.dataset.mode === mode();
+  const owner = el.closest('[data-draw]');
+  return !owner || owner.dataset.draw === mode();
 };
 
 // The fields whose text is not the option's value as it is. The text comes
@@ -194,9 +197,11 @@ const apply = (params) => {
   }
 };
 
-// Only a hash with settings is ours: a link to #playground stays as it is.
+// Only a hash with settings is ours: a link to #playground stays as it is,
+// and a hash of the globe mode (globe.js) is the globe's.
+const globeHash = () => location.hash.startsWith('#mode=globe');
 const fromHash = () => {
-  if (location.hash.includes('=')) {
+  if (location.hash.includes('=') && !globeHash()) {
     apply(new URLSearchParams(location.hash.slice(1)));
     return true;
   }
@@ -208,6 +213,7 @@ const fromHash = () => {
 let saving;
 const save = () => {
   saving = undefined;
+  if (globeHash()) return;
   const hash = state().toString();
   if (!hash && !location.hash.includes('=')) return;
   const url = hash ? `#${hash}` : location.pathname + location.search;
@@ -328,7 +334,7 @@ const drawGlobe = (options) => {
 const draw = () => {
   clearTimeout(saving);
   saving = setTimeout(save, 300);
-  form.dataset.mode = mode();
+  form.dataset.draw = mode();
   for (const [field, output] of [
     ['radius', 'radius-value'],
     ['limb.size', 'limb-size-value'],
@@ -370,6 +376,14 @@ const schedule = (event) => {
 form.addEventListener('input', schedule);
 form.addEventListener('reset', schedule);
 window.addEventListener('hashchange', fromHash);
+
+// globe.js hides this part of the page while the WebGL globe is on show: a
+// globe turning here stops then, and turns again when the part shows.
+const part = document.getElementById('map-play');
+new MutationObserver(() => {
+  if (part.hidden) stopSpinning();
+  else if (mode() === 'globe') draw();
+}).observe(part, { attributeFilter: ['hidden'] });
 
 for (const button of document.querySelectorAll('[data-preset]')) {
   button.addEventListener('click', () =>

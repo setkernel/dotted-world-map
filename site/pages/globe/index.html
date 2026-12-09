@@ -4,7 +4,7 @@ name: Globe
 description: Draw the world as a dotted 3D globe in SVG, on the server or in the browser, with pins, great-circle arcs and country colours, and turn it by dragging.
 answer: Import `DottedGlobe` from `dotted-world-map/globe`, give it a `height`, and call `getSVG({ center })`: it returns the half of the globe that faces `center` as an SVG string. It needs no GPU and no browser, so it draws on a server, into a file or an `<img>`. In a browser, `spin()` draws it again on each frame, to turn it by dragging and on its own.
 related: pins, server-and-edge, compare
-playground: mode=globe&center.lat=25&center.lng=-30&outline=on&pins=51.51%2C+-0.13%2C+London%0A40.71%2C+-74.01%2C+New+York&svgOptions.color=%23e8590c&arcs=51.51%2C+-0.13%2C+40.71%2C+-74.01&arcColor=%23e8590c
+playground: draw=globe&center.lat=25&center.lng=-30&outline=on&pins=51.51%2C+-0.13%2C+London%0A40.71%2C+-74.01%2C+New+York&svgOptions.color=%23e8590c&arcs=51.51%2C+-0.13%2C+40.71%2C+-74.01&arcColor=%23e8590c
 -->
 <p class="install"><code>npm install dotted-world-map</code></p>
 

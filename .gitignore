@@ -20,5 +20,9 @@ node_modules/
 /globe.mjs
 /globe.d.ts
 /globe.d.mts
+/webgl.js
+/webgl.mjs
+/webgl.d.ts
+/webgl.d.mts
 TASKS.md
 /_site/

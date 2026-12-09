@@ -23,6 +23,7 @@ export default defineConfig({
     'svg-dotted-map': 'src/svg-dotted-map.ts',
     'svg-dotted-map-countries': 'src/svg-dotted-map-countries.ts',
     globe: 'src/globe/index.ts',
+    webgl: 'src/webgl/index.ts',
   },
   outDir: '.',
   format: ['esm', 'cjs'],

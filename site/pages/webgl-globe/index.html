@@ -1,0 +1,135 @@
+<!--
+question: How do I draw a spinning dotted globe with WebGL?
+name: WebGL globe
+description: A spinning dotted globe in WebGL with cobe's options: createGlobe from dotted-world-map/webgl, and an SVG globe where WebGL is missing. Demo and sizes.
+answer: Import `createGlobe` from `dotted-world-map/webgl` and call it with a `<canvas>` and cobe 2.1.0's options: it returns `{ update, destroy }`, as cobe does, so code written for cobe runs with its import changed. Where the browser has no WebGL, or says WebGL would be slow, it draws an SVG globe in the canvas's place instead of throwing.
+related: compare, migrate/svg-dotted-map, dark-mode
+playground: mode=globe
+-->
+<p class="install"><code>npm install dotted-world-map</code></p>
+
+<h2 id="import">cobe's code, with one import changed</h2>
+<p>
+  This is the Quick Start of cobe's README, with
+  <code>import createGlobe from 'cobe'</code> changed to
+  <code>import { createGlobe } from 'dotted-world-map/webgl'</code>. The
+  default export is <code>createGlobe</code> too. The globe under it is this
+  code, running on this page.
+</p>
+<!--code:globe.js-->
+<figure class="map globe">
+  <canvas id="cobe" style="width: 500px; height: 500px; max-width: 100%" width="1000" height="1000"></canvas>
+  <figcaption>Drawn in your browser by <code>globe.js</code>, with WebGL or, without it, as SVG.</figcaption>
+</figure>
+<script type="module">
+  import { createGlobe } from '/lib/dotted-world-map-webgl.js';
+  let phi = 0;
+  createGlobe(document.getElementById('cobe'), {
+    devicePixelRatio: 2, width: 1000, height: 1000, diffuse: 1.2,
+    mapSamples: 16000, mapBrightness: 6, baseColor: [0.3, 0.3, 0.3],
+    markerColor: [1, 0.5, 1], glowColor: [1, 1, 1],
+    markers: [
+      { location: [37.7595, -122.4367], size: 0.03 },
+      { location: [40.7128, -74.006], size: 0.1, color: [1, 0, 0] },
+    ],
+    arcs: [{ from: [37.7595, -122.4367], to: [40.7128, -74.006], color: [1, 0.5, 0.5] }],
+    arcColor: [1, 0.5, 1], arcWidth: 0.5, arcHeight: 0.3, markerElevation: 0.02,
+    onRender: (state) => {
+      state.phi = phi;
+      phi += 0.01;
+    },
+  });
+</script>
+<p>
+  <code>onRender</code> is called before each frame with an empty object: set
+  the options to change on it. cobe 2.1.0 no longer calls it (it draws only
+  on <code>update()</code>), so with cobe this example stands still; here it
+  spins, as it did with cobe 1.x. <code>update(options)</code> changes any
+  option and draws, and <code>destroy()</code> stops the frames and removes
+  what the globe added to the page.
+</p>
+
+<h2 id="fallback">Without WebGL, an SVG globe</h2>
+<p>
+  <code>createGlobe</code> asks for a WebGL 2 context, then WebGL 1, with
+  <code>failIfMajorPerformanceCaveat: true</code> unless your
+  <code>context</code> option says otherwise: a browser that would draw WebGL
+  in software, or on a GPU it blocks, gives none. With no context, a context
+  that throws, shaders that do not build, or a context lost later, it draws
+  the same dots, markers and arcs as an <code>&lt;svg&gt;</code> next to the
+  canvas, with the canvas's <code>class</code> and <code>style</code>, and
+  hides the canvas. <code>update</code>, <code>onRender</code> and
+  <code>destroy</code> work the same. Given an element that is not a canvas,
+  it draws the SVG globe into that element.
+</p>
+<p>
+  <code>getGlobeSVG(options)</code> returns that SVG globe as a string, for a
+  page drawn on the server or a still image. This one was drawn when this
+  page was built:
+</p>
+<!--example:server.mjs-->
+
+<h2 id="options">cobe's options</h2>
+<p>
+  Every option of cobe 2.1.0's <code>COBEOptions</code> is taken, with
+  cobe's default, and none is ignored. The type is exported as
+  <code>GlobeOptions</code> and as <code>COBEOptions</code>. Every option is
+  optional: <code>width</code> and <code>height</code> default to the canvas
+  size over <code>devicePixelRatio</code>.
+</p>
+<ul>
+  <li>
+    The same as cobe: <code>width</code>, <code>height</code>,
+    <code>devicePixelRatio</code>, <code>phi</code>, <code>theta</code>,
+    <code>scale</code>, <code>offset</code>, <code>dark</code>,
+    <code>diffuse</code>, <code>mapBrightness</code>,
+    <code>mapBaseBrightness</code>, <code>baseColor</code>,
+    <code>glowColor</code>, <code>opacity</code>, <code>markers</code>
+    (<code>location</code>, <code>size</code>, <code>color</code>,
+    <code>id</code>), <code>markerColor</code>,
+    <code>markerElevation</code>, <code>arcs</code> (<code>from</code>,
+    <code>to</code>, <code>color</code>, <code>id</code>,
+    <code>progress</code>), <code>arcColor</code>, <code>arcWidth</code> and
+    <code>arcHeight</code>. A marker or an arc with an <code>id</code> gets
+    cobe's CSS anchor, <code>--cobe-{id}</code> or
+    <code>--cobe-arc-{id}</code>, and <code>--cobe-visible-…</code> on
+    <code>:root</code> while it is in front.
+  </li>
+  <li>
+    <code>mapSamples</code>: the number of dots on the whole sphere, land and
+    sea, as in cobe, on a Fibonacci lattice that is not cobe's to the dot.
+    The land comes from this package's country outlines, in half-degree
+    cells, not from cobe's map image, so coasts and islands differ a little.
+  </li>
+  <li>
+    <code>flatten</code>: 0 is the globe and 1 a flat map centred on the
+    longitude in front, which fits the canvas (a 2:1 canvas fits it best).
+    Between the two, each dot moves in a straight line from its place on the
+    globe to its place on the map, where cobe unrolls the sphere, so the
+    frames in between differ.
+  </li>
+  <li>
+    <code>context</code>: passed to <code>getContext</code>, with
+    <code>failIfMajorPerformanceCaveat: true</code> unless it is given (cobe
+    leaves it false and draws in software).
+  </li>
+  <li>
+    <code>onRender</code>: called before each frame, as above. cobe 2.1.0's
+    types do not have it.
+  </li>
+  <li>
+    A dot stays round at the edge of the globe, where cobe's narrow; the
+    shading, the glow and the dot size are cobe's.
+  </li>
+</ul>
+
+<h2 id="numbers">Size and speed against cobe</h2>
+<p>
+  The library is about 1.5 times cobe's size, gzipped: it carries the land
+  mask and the SVG globe. In software WebGL, the one machine-independent
+  measure, a frame is drawn faster: the dots are points worked out once,
+  where cobe finds the nearest dot for each pixel. Numbers from
+  <code>docs/numbers.md</code>:
+</p>
+<!--measured-->
+<!--versus:cobe-->

@@ -2,8 +2,9 @@
 // that `import` and `require` work for every entry point, that the two
 // DottedMap entries give the class by name and by default, that the two
 // svg-dotted-map entries give `createMap`, that the globe entry draws a globe,
-// and that the published types resolve for ESM, CJS and bundler consumers.
-// Any failure exits non-zero.
+// that the webgl entry gives `createGlobe` by name and by default and draws
+// its SVG globe in Node, and that the published types resolve for ESM, CJS
+// and bundler consumers. Any failure exits non-zero.
 // Usage: npm run smoke (builds, then packs)
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -73,6 +74,9 @@ globe.addArc({ from: { lat: 40.71, lng: -74.01 }, to: { lat: 51.51, lng: -0.13 }
 const globeSvg = globe.getSVG({ center: { lat: 45, lng: -30 }, outline: true });
 if (!globeSvg.startsWith('<svg') || !globeSvg.includes('h0') || !globeSvg.includes('<circle') || typeof spin !== 'function') throw new Error('ESM: globe output mismatch');
 console.log('ESM globe ok:', globeSvg.length, 'bytes');
+const webgl = await import('dotted-world-map/webgl');
+if (webgl.default !== webgl.createGlobe || !webgl.getGlobeSVG({ width: 100, height: 100 }).startsWith('<svg ')) throw new Error('ESM: webgl entry mismatch');
+console.log('ESM webgl ok:', typeof webgl.createGlobe);
 `,
   );
   writeFileSync(
@@ -96,6 +100,9 @@ const { DottedGlobe } = require('dotted-world-map/globe');
 const globeSvg = new DottedGlobe({ height: 20 }).getSVG({ center: { lat: 45, lng: -30 } });
 if (!globeSvg.startsWith('<svg') || !globeSvg.includes('h0') || require('dotted-world-map/globe').default !== DottedGlobe) throw new Error('CJS: globe output mismatch');
 console.log('CJS globe ok:', globeSvg.length, 'bytes');
+const webgl = require('dotted-world-map/webgl');
+if (webgl.default !== webgl.createGlobe || !webgl.getGlobeSVG({ width: 100, height: 100 }).startsWith('<svg ')) throw new Error('CJS: webgl entry mismatch');
+console.log('CJS webgl ok:', typeof webgl.createGlobe);
 `,
   );
   run([process.execPath, 'esm.mjs'], dir);
@@ -111,6 +118,7 @@ import DottedMapWithoutCountries, { type DottedMapWithoutCountriesLib } from 'do
 import { createMap, type CreateMapOptions, type Point as MapPoint } from 'dotted-world-map/svg-dotted-map';
 import { createMap as createMapWithCountries } from 'dotted-world-map/svg-dotted-map/countries';
 import { DottedGlobe, spin, type GlobePin, type GlobeSvgSettings, type Spinner } from 'dotted-world-map/globe';
+import createGlobe, { getGlobeSVG, type COBEOptions, type Globe } from 'dotted-world-map/webgl';
 const map: DottedMap = new DottedMap({ height: 10, grid: 'diagonal' });
 const point: DottedMapLib.Point | undefined = map.addPin({ lat: 0, lng: 0 });
 const data: DottedMapWithoutCountriesLib.Map = JSON.parse(getMapJSON({ height: 10 }));
@@ -136,7 +144,10 @@ const globeSvg: string = globe.getSVG(globeSettings);
 declare const element: HTMLElement;
 const spinner: Spinner = spin(element, globe, { ...globeSettings, speed: 12, onFrame: ({ lat, lng }) => lat + lng });
 spinner.stop();
-export { dots, globeSvg, label, name, point, svg };
+const globeOptions: COBEOptions = { width: 100, height: 100, phi: 0, markers: [{ location: [48.86, 2.35], size: 0.05 }], onRender: (state) => { state.phi = 1; } };
+const webglGlobe: Globe | undefined = typeof document === 'undefined' ? undefined : createGlobe(document.createElement('canvas'), globeOptions);
+const webglSVG: string = getGlobeSVG(globeOptions);
+export { dots, globeSvg, label, name, point, svg, webglGlobe, webglSVG };
 `;
   writeFileSync(join(dir, 'types-esm.mts'), types);
   writeFileSync(join(dir, 'types-cjs.cts'), types);
