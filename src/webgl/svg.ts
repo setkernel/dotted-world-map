@@ -110,16 +110,30 @@ export const globeContent = (settings: Settings, id = 'dwm'): string => {
   return parts.join('');
 };
 
+// `width` and `height` are written into the root's attributes as they are, so
+// each must be a number: a string there could add an attribute, such as an
+// `onload`. Every other option is only read through arithmetic.
+const size = (name: 'width' | 'height', value: unknown): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    const got = typeof value === 'number' ? value : typeof value;
+    throw new RangeError(
+      `${name} must be a positive finite number, got ${got}`,
+    );
+  }
+  return value;
+};
+
 /**
  * The globe of `options` as an SVG string, `width` × `height` (default 600 ×
  * 600): the SVG globe that `createGlobe` draws without WebGL, for a page
- * drawn on the server or a still image. `onRender` is not called.
+ * drawn on the server or a still image. `onRender` is not called. Throws a
+ * `RangeError` when `width` or `height` is not a positive finite number.
  */
 export const getGlobeSVG = (options: GlobeOptions = {}): string => {
   const settings = initialSettings(
     options,
-    options.width ?? 600,
-    options.height ?? 600,
+    size('width', options.width ?? 600),
+    size('height', options.height ?? 600),
   );
   const { width, height } = settings;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" aria-hidden="true">${globeContent(settings)}</svg>`;

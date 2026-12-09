@@ -17,6 +17,18 @@ export interface Anchors {
   remove: () => void;
 }
 
+// An `id` as the end of a CSS name. It often comes from a page's data, and
+// goes into an inline style and into a <style> for the whole page, so every
+// character that a CSS name cannot hold as it is, such as `;`, `}` or a space,
+// is written as a CSS escape: the hex code and a space. The name is the same
+// to CSS, and the id adds no declaration and no rule. Letters, digits, `_`,
+// `-` and every character past ASCII are kept as they are.
+const cssName = (id: string): string =>
+  id.replace(
+    /[^\w\-\u0080-￿]/g,
+    (char) => `\\${char.charCodeAt(0).toString(16)} `,
+  );
+
 export const anchors = (wrapper: HTMLElement): Anchors => {
   const style = document.createElement('style');
   document.head.append(style);
@@ -31,7 +43,7 @@ export const anchors = (wrapper: HTMLElement): Anchors => {
         let div = divs.get(name);
         if (!div) {
           div = document.createElement('div');
-          div.style.cssText = `position:absolute;width:1px;height:1px;pointer-events:none;anchor-name:--cobe-${name}`;
+          div.style.cssText = `position:absolute;width:1px;height:1px;pointer-events:none;anchor-name:--cobe-${cssName(name)}`;
           wrapper.append(div);
           divs.set(name, div);
         }
@@ -39,7 +51,7 @@ export const anchors = (wrapper: HTMLElement): Anchors => {
           div.style.left = `${((at.x + 1) / 2) * 100}%`;
           div.style.top = `${((1 - at.y) / 2) * 100}%`;
         }
-        if (at?.visible) visible += `--cobe-visible-${name}:1;`;
+        if (at?.visible) visible += `--cobe-visible-${cssName(name)}:1;`;
       };
       for (const marker of settings.markers) {
         if (marker.id) place(marker.id, project(markerPoint(settings, marker)));
