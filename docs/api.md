@@ -294,7 +294,7 @@ Each callback gets a target and the DOM event:
 
 - `onHover(target, event)` is called when the pointer or the keyboard focus moves onto a pin, an arc or a country, and with `null` when it moves off to anything else. Moving between two dots of the same country does not call it, but the gap between two dots is not the country: a tooltip on a country hides and shows again as the pointer crosses the gaps.
 - `onClick(target, event)` is called on a click, and on Enter or Space on a focused pin (with `interactive: true` in `getSVG()`). Space has its default, scrolling the page, prevented.
-- An arc is an element with a `data-index` inside a `<g data-arc="">`. `getSVG()` draws no arcs yet; the entry reads them once it does.
+- An arc is an element with a `data-index` inside a `<g data-arc="">`. The arcs of `map.addArc()` have no `data-index` yet, so the entry does not report them; it reads them once they do.
 
 A tooltip is an element of the page that `onHover` fills and places: see the [tooltip guide](https://dotted-world-map.com/tooltips/). Each pin's `<title>` is also the browser's own tooltip, with no script.
 
