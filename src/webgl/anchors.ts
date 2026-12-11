@@ -3,6 +3,10 @@
 // <div> at its place in the globe's wrapper, named `--cobe-{id}` (an arc's
 // `--cobe-arc-{id}`) for CSS anchor positioning, and `--cobe-visible-{id}`
 // (`--cobe-visible-arc-{id}`) set to 1 on :root while it is in front.
+// Each globe has its own divs and its own <style>, but the names are the
+// whole page's, as cobe's are, so an id must be unique on the page: two
+// globes that both use one id give two anchors of one name, and its variable
+// is 1 while either is in front.
 import {
   arcMiddle,
   arcRange,

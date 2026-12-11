@@ -147,14 +147,172 @@ export const initialSettings = (
   return settings;
 };
 
-/** Sets each option given, as cobe's `update()` does: null is not given. */
+// The checks of the options. Each throws a `TypeError` that names the option
+// for a value of the wrong type, and a `RangeError` for a number out of its
+// range, as `getSVG` of the other entries does: a wrong type would otherwise
+// throw deep in the scene, or draw at NaN.
+type Check = (name: string, value: unknown) => void;
+
+const got = (value: unknown) =>
+  typeof value === 'string'
+    ? JSON.stringify(value)
+    : typeof value === 'number'
+      ? value
+      : value === null
+        ? 'null'
+        : Array.isArray(value)
+          ? 'an array'
+          : typeof value;
+
+const finite =
+  (min = -Infinity, max = Infinity, rule = ''): Check =>
+  (name, value) => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      throw new TypeError(`${name} must be a finite number, got ${got(value)}`);
+    }
+    if (value < min || value > max) {
+      throw new RangeError(`${name} must be ${rule}, got ${value}`);
+    }
+  };
+const anyNumber = finite();
+const notNegative = finite(0, Infinity, '0 or more');
+
+/**
+ * `width` and `height`: a positive finite number. `getGlobeSVG` writes them
+ * into the root's attributes as they are, where a string could add an
+ * attribute, such as an `onload`.
+ */
+export const checkSize = (name: string, value: unknown): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    const kind = typeof value === 'number' ? value : typeof value;
+    throw new RangeError(
+      `${name} must be a positive finite number, got ${kind}`,
+    );
+  }
+  return value;
+};
+
+// An array of `checks.length` items, each checked by its own check.
+const tuple =
+  (rule: string, ...checks: Check[]): Check =>
+  (name, value) => {
+    if (!Array.isArray(value) || value.length !== checks.length) {
+      throw new TypeError(`${name} must be ${rule}, got ${got(value)}`);
+    }
+    checks.forEach((check, i) => check(`${name}[${i}]`, value[i]));
+  };
+const rgb = tuple(
+  'an array of 3 numbers, [red, green, blue]',
+  anyNumber,
+  anyNumber,
+  anyNumber,
+);
+const place = tuple(
+  'an array of 2 numbers, [latitude, longitude]',
+  finite(-90, 90, 'between -90 and 90'),
+  anyNumber,
+);
+
+const optional =
+  (check: Check): Check =>
+  (name, value) => {
+    if (value !== undefined) check(name, value);
+  };
+const isObject = (name: string, value: unknown) => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new TypeError(`${name} must be an object, got ${got(value)}`);
+  }
+};
+const id = optional((name, value) => {
+  if (typeof value !== 'string') {
+    throw new TypeError(`${name} must be a string, got ${got(value)}`);
+  }
+});
+
+// An array of objects, each field checked by its own check.
+const list =
+  (fields: Record<string, Check>): Check =>
+  (name, value) => {
+    if (!Array.isArray(value)) {
+      throw new TypeError(`${name} must be an array, got ${got(value)}`);
+    }
+    for (let i = 0; i < value.length; i += 1) {
+      const item: unknown = value[i];
+      isObject(`${name}[${i}]`, item);
+      for (const [field, check] of Object.entries(fields)) {
+        check(
+          `${name}[${i}].${field}`,
+          (item as Record<string, unknown>)[field],
+        );
+      }
+    }
+  };
+
+const progress: Check = (name, value) => {
+  if (Array.isArray(value)) {
+    tuple(
+      'a number or an array of 2 numbers, [start, end]',
+      anyNumber,
+      anyNumber,
+    )(name, value);
+  } else {
+    anyNumber(name, value);
+  }
+};
+
+const CHECKS: Record<keyof Settings, Check> = {
+  width: checkSize,
+  height: checkSize,
+  phi: anyNumber,
+  theta: anyNumber,
+  mapSamples: notNegative,
+  mapBrightness: notNegative,
+  mapBaseBrightness: notNegative,
+  baseColor: rgb,
+  markerColor: rgb,
+  glowColor: rgb,
+  markers: list({
+    location: place,
+    size: notNegative,
+    color: optional(rgb),
+    id,
+  }),
+  diffuse: notNegative,
+  devicePixelRatio: notNegative,
+  dark: anyNumber,
+  opacity: finite(0, 1, 'between 0 and 1'),
+  offset: tuple('an array of 2 numbers, [x, y]', anyNumber, anyNumber),
+  scale: notNegative,
+  arcs: list({
+    from: place,
+    to: place,
+    color: optional(rgb),
+    id,
+    progress: optional(progress),
+  }),
+  arcColor: rgb,
+  arcWidth: notNegative,
+  arcHeight: anyNumber,
+  markerElevation: anyNumber,
+  flatten: anyNumber,
+};
+
+/**
+ * Sets each option given, as cobe's `update()` does: null is not given. Each
+ * option given is checked first, and an option that is wrong throws before
+ * any is set.
+ */
 export const applySettings = (
   settings: Settings,
   state: Partial<GlobeOptions>,
 ): void => {
-  for (const key of Object.keys(settings) as (keyof Settings)[]) {
-    if (state[key] != null)
-      (settings as Record<string, unknown>)[key] = state[key];
+  isObject('options', state);
+  const keys = (Object.keys(CHECKS) as (keyof Settings)[]).filter(
+    (key) => state[key] != null,
+  );
+  for (const key of keys) CHECKS[key](key, state[key]);
+  for (const key of keys) {
+    (settings as Record<string, unknown>)[key] = state[key];
   }
 };
 

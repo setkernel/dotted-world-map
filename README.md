@@ -278,6 +278,28 @@ const svg = new DottedMap({ map: world }).getSVG({ title: 'World map' });
 
 Bundled with its dependencies and this map, it is 8,025 bytes gzipped, against 46,444 bytes for the main entry. The map's settings are fixed when it is computed; pins and every `getSVG()` option still work. If the map uses `avoidOuterPins: true`, pass it to `getMapJSON` too. A map in a `projection` draws with no maths; to place pins on it, import the projection from this entry too, and only that one is bundled: `import { DottedMap, robinson } from 'dotted-world-map/without-countries'` and `new DottedMap({ map: world, projection: robinson })`.
 
+### A WebGL globe: the `webgl` entry
+
+`createGlobe` from `dotted-world-map/webgl` takes a `<canvas>` and cobe 2.1.0's options, and returns `{ update, destroy }`. Without WebGL it draws an SVG globe in the canvas's place. In a component, call `destroy` when it unmounts:
+
+```js
+import { useEffect, useRef } from 'react';
+import { createGlobe } from 'dotted-world-map/webgl';
+
+export function Globe() {
+  const canvas = useRef(null);
+  useEffect(() => {
+    const globe = createGlobe(canvas.current, { width: 600, height: 600 });
+    return () => globe.destroy();
+  }, []);
+  return <canvas ref={canvas} width={600} height={600} />;
+}
+```
+
+`destroy()` stops the frames and removes what the globe added: the CSS anchors and their `<style>`, the SVG globe, and the `<div>` that wraps the canvas, with the canvas put back in its place. A component that mounts twice, as in React StrictMode, gets one wrapper, not one inside another. The anchor names of markers and arcs (`--cobe-{id}`, `--cobe-visible-{id}`) are the whole page's, so an `id` must be unique on the page.
+
+`createGlobe`, `update` and `getGlobeSVG` check each option they are given and throw an error that names it: a `TypeError` for a wrong type (`markers[0].location must be an array of 2 numbers, [latitude, longitude], got undefined`) and a `RangeError` for a number out of range (`opacity must be between 0 and 1, got 2`). `createGlobe` throws before it changes the page, and `update` then sets none of its options. Guide: [WebGL globe](https://dotted-world-map.com/webgl-globe/).
+
 ### An `<img>` or a CSS background
 
 ```js

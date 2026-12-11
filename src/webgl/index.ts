@@ -20,9 +20,17 @@ export type COBEOptions = GlobeOptions;
 export { getGlobeSVG };
 
 export interface Globe {
-  /** Sets the options given, as `createGlobe` takes them, and draws. */
+  /**
+   * Sets the options given, as `createGlobe` takes them, and draws. Throws as
+   * `createGlobe` does for an option that cannot be drawn, and then sets none.
+   */
   update: (state: Partial<GlobeOptions>) => void;
-  /** Stops drawing and removes what the globe added to the page. */
+  /**
+   * Stops drawing and removes what the globe added to the page: the wrapper
+   * `<div>`, with the canvas put back in its place, the anchors, the `<style>`
+   * and the SVG globe. `createGlobe` can then be called on the same canvas
+   * again, as a component that mounts twice does.
+   */
   destroy: () => void;
 }
 
@@ -33,16 +41,29 @@ let globes = 0;
  * Draws a dotted globe on `canvas` with the options of cobe 2.1.0, and
  * returns `{ update, destroy }`. As cobe does, it wraps the canvas in a
  * `<div>` that holds the CSS anchors of markers and arcs with an `id`. Given
- * an element that is not a canvas, it draws the SVG globe into it.
+ * an element that is not a canvas, it draws the SVG globe into it. Throws,
+ * before it changes the page, a `TypeError` or a `RangeError` that names an
+ * option that cannot be drawn: `markers[0].location`, `baseColor[2]`, ….
  */
 export const createGlobe = (
   canvas: HTMLCanvasElement | HTMLElement,
   options: GlobeOptions = {},
 ): Globe => {
+  // The options that `initialSettings` does not check.
+  const { context, onRender } = options ?? {};
+  if (
+    context !== undefined &&
+    (typeof context !== 'object' || context === null)
+  ) {
+    throw new TypeError(`context must be an object, got ${typeof context}`);
+  }
+  if (onRender !== undefined && typeof onRender !== 'function') {
+    throw new TypeError(`onRender must be a function, got ${typeof onRender}`);
+  }
   const id = `dwm-globe-${(globes += 1)}`;
   const isCanvas =
     typeof (canvas as HTMLCanvasElement).getContext === 'function';
-  const ratio = options.devicePixelRatio || 1;
+  const ratio = options?.devicePixelRatio || 1;
   const settings: Settings = initialSettings(
     options,
     isCanvas
@@ -67,7 +88,7 @@ export const createGlobe = (
       stencil: false,
       preserveDrawingBuffer: false,
       failIfMajorPerformanceCaveat: true,
-      ...options.context,
+      ...context,
     };
     const element = canvas as HTMLCanvasElement;
     let gl: WebGLRenderingContext | WebGL2RenderingContext | null = null;
@@ -123,7 +144,6 @@ export const createGlobe = (
   canvas.addEventListener('webglcontextlost', lost);
 
   let frame: number | undefined;
-  const { onRender } = options;
   if (onRender && typeof requestAnimationFrame === 'function') {
     const loop = () => {
       const state: Partial<GlobeOptions> = {};
@@ -150,6 +170,15 @@ export const createGlobe = (
       bound.remove();
       svg?.remove();
       if (hidden !== undefined) canvas.style.display = hidden;
+      // The canvas goes back where the wrapper is, which is where the canvas
+      // was, and the wrapper goes: a globe made again on the canvas wraps it
+      // once, not once more for each time.
+      if (wrapper !== canvas) {
+        const parent = wrapper.parentElement;
+        if (parent) parent.insertBefore(canvas, wrapper);
+        else canvas.remove();
+        wrapper.remove();
+      }
     },
   };
 };
