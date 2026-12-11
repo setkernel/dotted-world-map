@@ -46,7 +46,12 @@ playground: mode=globe
   on <code>update()</code>), so with cobe this example stands still; here it
   spins, as it did with cobe 1.x. <code>update(options)</code> changes any
   option and draws, and <code>destroy()</code> stops the frames and removes
-  what the globe added to the page.
+  what the globe added to the page: the anchors, the
+  <code>&lt;style&gt;</code>, the SVG globe and the <code>&lt;div&gt;</code>
+  that wraps the canvas, with the canvas put back in its place. A component
+  that mounts, unmounts and mounts again, as React StrictMode does, calls
+  <code>createGlobe</code> on the same canvas and gets one wrapper, not one
+  inside another.
 </p>
 
 <h2 id="fallback">Without WebGL, an SVG globe</h2>
@@ -93,7 +98,9 @@ playground: mode=globe
     <code>arcHeight</code>. A marker or an arc with an <code>id</code> gets
     cobe's CSS anchor, <code>--cobe-{id}</code> or
     <code>--cobe-arc-{id}</code>, and <code>--cobe-visible-…</code> on
-    <code>:root</code> while it is in front.
+    <code>:root</code> while it is in front. These names are the whole
+    page's, so an <code>id</code> must be unique on the page, across every
+    globe.
   </li>
   <li>
     <code>mapSamples</code>: the number of dots on the whole sphere, land and
@@ -122,6 +129,45 @@ playground: mode=globe
     shading, the glow and the dot size are cobe's.
   </li>
 </ul>
+
+<h2 id="errors">Options that cannot be drawn</h2>
+<p>
+  <code>createGlobe</code>, <code>update</code> and
+  <code>getGlobeSVG</code> check each option they are given, once, and throw
+  an error that names it, as <code>getSVG</code> of the other entries does,
+  where cobe would draw at <code>NaN</code> or throw from inside the scene.
+  <code>createGlobe</code> throws before it changes the page, and
+  <code>update</code> sets none of its options when one is wrong.
+  <code>null</code> is an option not given, as in cobe.
+</p>
+<ul>
+  <li>
+    A <code>TypeError</code> for a value of the wrong type: a number that is
+    not finite, a colour that is not three numbers
+    (<code>baseColor must be an array of 3 numbers, [red, green, blue], got
+    "#fff"</code>), <code>markers</code> or <code>arcs</code> that is not an
+    array, a marker or an arc that is not an object, an
+    <code>id</code> that is not a string, a <code>context</code> that is not
+    an object or an <code>onRender</code> that is not a function. The name
+    points at the value: <code>markers[0].location</code>,
+    <code>arcs[1].to[0]</code>, <code>markerColor[2]</code>.
+  </li>
+  <li>
+    A <code>RangeError</code> for a number out of its range: a
+    <code>width</code> or <code>height</code> that is not more than 0
+    (any <code>width</code> or <code>height</code> that is not a positive
+    finite number), a latitude outside ±90, an <code>opacity</code> outside
+    0 to 1, or a negative <code>mapSamples</code>,
+    <code>mapBrightness</code>, <code>mapBaseBrightness</code>,
+    <code>diffuse</code>, <code>devicePixelRatio</code>,
+    <code>scale</code>, <code>arcWidth</code> or marker
+    <code>size</code>.
+  </li>
+</ul>
+<p>
+  An option set on <code>onRender</code>'s object is checked too: a wrong
+  one throws in that frame, and the globe stops turning.
+</p>
 
 <h2 id="numbers">Size and speed against cobe</h2>
 <p>

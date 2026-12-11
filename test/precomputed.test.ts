@@ -349,3 +349,119 @@ describe('getSVG of a precomputed map', () => {
     },
   );
 });
+
+// setkernel/dotted-world-map#199: every field of a precomputed map that a map
+// reads is checked, `width`, `height` and `poly` included, and `land` is never
+// read from it.
+describe('The size and the polygons of a precomputed map', () => {
+  const settings = { height: 10, avoidOuterPins: true };
+  const json = () => JSON.parse(getMapJSON(settings));
+  const build = (map: unknown, avoidOuterPins = true) =>
+    new DottedMapWithoutCountries({ map: map as MapData, avoidOuterPins });
+  const paris = { lat: 48.8566, lng: 2.3522 };
+  const atSea = { lat: 0, lng: -140 };
+
+  it('still loads a map from getMapJSON and places pins as the main entry does', () => {
+    const light = build(json());
+    const full = new DottedMap(settings);
+    expect(light.addPin(paris)).toEqual(full.addPin(paris));
+    expect(light.addPin(paris)).not.toBeUndefined();
+    expect(light.addPin(atSea)).toBeUndefined();
+    expect(light.getSVG()).toBe(full.getSVG());
+  });
+
+  it.each<[string, number, string]>([
+    ['width', 0, 'map.width must be more than 0, got 0'],
+    ['width', -5, 'map.width must be more than 0, got -5'],
+    ['height', 0, 'map.height must be more than 0, got 0'],
+    ['height', -10, 'map.height must be more than 0, got -10'],
+  ])('refuses %s %d with a RangeError that names it', (field, value, message) => {
+    const map = { ...json(), [field]: value };
+    expect(() => build(map, false)).toThrow(new RangeError(message));
+  });
+
+  it('never reads land from the map', () => {
+    // A `land` that is not an array once threw an unnamed TypeError from
+    // addPin, and one of other polygons changed which pins were kept: this
+    // one is the sea around the pin at sea.
+    const sea = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-150, -10],
+          [-130, -10],
+          [-130, 10],
+          [-150, 10],
+          [-150, -10],
+        ],
+      ],
+    };
+    for (const land of ['x', [sea]]) {
+      const light = build({ ...json(), land });
+      expect(light.addPin(paris)).not.toBeUndefined();
+      expect(light.addPin(atSea)).toBeUndefined();
+    }
+  });
+
+  const POLY =
+    'map.poly must be a GeoJSON Feature with a MultiPolygon geometry: polygons of closed rings of 4 or more [lng, lat] pairs of finite numbers';
+  const square = [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [0, 0],
+  ];
+  const feature = (coordinates: unknown) => ({
+    type: 'Feature',
+    geometry: { type: 'MultiPolygon', coordinates },
+  });
+  // A hole, which `every` skips: only a caller in JavaScript can make one.
+  const sparse = [...square];
+  delete sparse[2];
+  it.each<[string, unknown]>([
+    ['a string', 'x'],
+    ['a geometry alone', { type: 'MultiPolygon', coordinates: [[square]] }],
+    [
+      'a Feature with a Polygon',
+      { type: 'Feature', geometry: { type: 'Polygon', coordinates: [square] } },
+    ],
+    ['a Feature with no geometry', { type: 'Feature', geometry: null }],
+    ['coordinates that are a string', feature('x')],
+    ['a polygon that is not an array', feature([square, 'x'])],
+    ['a polygon with no ring', feature([[]])],
+    ['a ring of 3 positions', feature([[square.slice(2)]])],
+    [
+      'a position that is a string',
+      feature([[square, [square[0], square[1], '1,1', square[3], square[4]]]]),
+    ],
+    [
+      'a position with one number',
+      feature([[square], [[[0], ...square.slice(1)]]]),
+    ],
+    ['a position with NaN', feature([[[...square.slice(0, 4), [0, NaN]]]])],
+    ['a ring with a hole in its array', feature([[sparse]])],
+    [
+      'a ring that is not closed',
+      feature([[[...square.slice(0, 4), [2, 2]]]]),
+    ],
+  ])(
+    'refuses a poly that is %s with a TypeError that names it',
+    (_name, poly) => {
+      const map = { ...json(), poly };
+      expect(() => build(map)).toThrow(new TypeError(POLY));
+      // Only avoidOuterPins reads the polygons.
+      expect(build(map, false).addPin(atSea)).not.toBeUndefined();
+    },
+  );
+
+  it('checks the polygons of a map object once, for its first map', () => {
+    const map = json();
+    expect(build(map).addPin(paris)).not.toBeUndefined();
+    // Changed after the first map: read once, as the dots are.
+    map.poly.geometry.coordinates = 'x';
+    const second = build(map);
+    expect(second.addPin(paris)).not.toBeUndefined();
+    expect(second.addPin(atSea)).toBeUndefined();
+  });
+});

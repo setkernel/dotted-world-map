@@ -2,17 +2,17 @@
   "description": "Gzipped sizes in bytes of the minified bundles from the tsup build. npm run size fails when a bundle grows by more than maxGrowth over its baseline. To accept a new size, copy the gzip column of its output here.",
   "maxGrowth": 0.1,
   "files": {
-    "index.js": 45823,
-    "index.mjs": 45382,
-    "without-countries.js": 6772,
-    "without-countries.mjs": 6456,
+    "index.js": 46089,
+    "index.mjs": 45652,
+    "without-countries.js": 7085,
+    "without-countries.mjs": 6772,
     "svg-dotted-map.js": 5457,
     "svg-dotted-map.mjs": 5195,
     "svg-dotted-map-countries.js": 38426,
     "svg-dotted-map-countries.mjs": 38072,
     "globe.js": 41599,
     "globe.mjs": 41189,
-    "webgl.js": 10029,
-    "webgl.mjs": 9775
+    "webgl.js": 10732,
+    "webgl.mjs": 10480
   }
 }

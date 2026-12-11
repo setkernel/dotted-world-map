@@ -610,6 +610,58 @@ const readCountries = ({ countries, countryRuns }: MapData, dots: Dot[]) => {
   }
 };
 
+// The polygons of `poly` of each map that `avoidOuterPins` read, as `readLand`
+// gives them: checked and boxed once, as `dotsOf` holds the dots.
+const landOf = new WeakMap<MapData, InsidePolygon[]>();
+
+// The polygons of `poly` one by one, each with the bounding box of its outer
+// ring as a GeoJSON `bbox`: the point-in-polygon test reads it, and leaves a
+// polygon whose box does not hold the pin, so open sea costs no test. In the
+// precomputed entry `poly` comes from the caller's JSON, so it is checked
+// here, before a map exists: every ring is closed, as the test needs (it
+// throws on one that is not), and made of `[lng, lat]` pairs of finite
+// numbers, so a pin is never tested against something that is not a polygon.
+// One error for all of it keeps this light entry small. `[...array]` reads a
+// hole, which `every` would skip, as `undefined`, which is then refused.
+const isPair = (position: unknown) =>
+  Array.isArray(position) &&
+  position.length === 2 &&
+  Number.isFinite(position[0]) &&
+  Number.isFinite(position[1]);
+const isRing = (ring: unknown) =>
+  Array.isArray(ring) &&
+  ring.length > 3 &&
+  [...ring].every(isPair) &&
+  ring[0][0] === ring[ring.length - 1][0] &&
+  ring[0][1] === ring[ring.length - 1][1];
+const isPolygon = (rings: unknown) =>
+  Array.isArray(rings) && rings.length > 0 && [...rings].every(isRing);
+
+const readLand = ({ poly }: MapData): InsidePolygon[] => {
+  const { geometry } = (poly ?? {}) as Partial<MultiPolygonFeature>;
+  const polygons: unknown =
+    poly?.type === 'Feature' &&
+    geometry?.type === 'MultiPolygon' &&
+    geometry.coordinates;
+  if (!Array.isArray(polygons) || ![...polygons].every(isPolygon)) {
+    throw new TypeError(
+      'map.poly must be a GeoJSON Feature with a MultiPolygon geometry: polygons of closed rings of 4 or more [lng, lat] pairs of finite numbers',
+    );
+  }
+  return polygons.map((rings: number[][][]) => {
+    // West, south, east, north. A hole is inside the outer ring: its box is
+    // the polygon's.
+    const bbox = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [lng, lat] of rings[0]) {
+      bbox[0] = Math.min(bbox[0], lng);
+      bbox[1] = Math.min(bbox[1], lat);
+      bbox[2] = Math.max(bbox[2], lng);
+      bbox[3] = Math.max(bbox[3], lat);
+    }
+    return { type: 'Polygon', coordinates: rings, bbox } as InsidePolygon;
+  });
+};
+
 function createDottedMapWithoutCountries<TData>({
   map,
   avoidOuterPins = false,
@@ -622,7 +674,7 @@ function createDottedMapWithoutCountries<TData>({
     height,
     region,
     projection: drawnIn,
-    poly, // polygon data for avoidOuterPins feature
+    poly, // the country polygons, for avoidOuterPins
   } = map;
   // Every field comes from the caller's JSON in the precomputed entry, so each
   // one a map reads is checked here, before a map exists. 1.x wrote no
@@ -632,9 +684,15 @@ function createDottedMapWithoutCountries<TData>({
       `${refused('map.version', '2', version).message}: regenerate the map with getMapJSON from 2.x`,
     );
   }
-  // `width` and `height` go into the viewBox.
-  if (!Number.isFinite(width)) throw notFinite('map.width');
-  if (!Number.isFinite(height)) throw notFinite('map.height');
+  // `width` and `height` go into the viewBox, which draws nothing with a
+  // width or a height of 0 or less.
+  for (const [field, value] of [
+    ['map.width', width],
+    ['map.height', height],
+  ] as const) {
+    if (!Number.isFinite(value)) throw notFinite(field);
+    if (value <= 0) throw refused(field, 'more than 0', value, RangeError);
+  }
   if (grid !== 'vertical' && grid !== 'diagonal') {
     throw refused('map.grid', "'vertical' or 'diagonal'", grid);
   }
@@ -691,11 +749,12 @@ function createDottedMapWithoutCountries<TData>({
       'avoidOuterPins needs map.poly: pass avoidOuterPins: true to getMapJSON',
     );
   }
-  // A grid from the main entry also has the polygons of `poly` one by one,
-  // each with its bounding box as a GeoJSON `bbox`: the point-in-polygon test
-  // reads it, and leaves a polygon whose box does not hold the pin. A
-  // precomputed map has `poly` alone, and one test against all of it.
-  const { land = [poly as InsidePolygon] } = map as { land?: InsidePolygon[] };
+  // Only `avoidOuterPins` reads `poly`, so only it checks it.
+  let land: InsidePolygon[] = [];
+  if (avoidOuterPins) {
+    land = landOf.get(map) ?? readLand(map);
+    landOf.set(map, land);
+  }
   // This map's own pins, by cell, and its own arcs, in the order they were
   // added.
   const pins = new Map<string, Point<TData>>();

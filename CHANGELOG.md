@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- The `without-countries` entry refuses a precomputed map whose `width` or `height` is 0 or less, with a `RangeError` that names the field (`map.width must be more than 0, got -5`); it built a map whose `viewBox` no browser draws. With `avoidOuterPins: true`, `poly` must be a GeoJSON `Feature` with a `MultiPolygon` geometry of closed rings of `[lng, lat]` pairs of finite numbers, or the constructor throws a `TypeError` that names `map.poly`; it was used unchecked. A `land` key in the JSON is no longer read, where it replaced the polygons that `avoidOuterPins` tests a pin against (#199).
+- `destroy()` of the `webgl` entry removes the `<div>` that wraps the canvas and puts the canvas back in its place, so a globe made again on the same canvas, as React StrictMode does, is wrapped once. `createGlobe`, `update` and `getGlobeSVG` check each option given and throw a `TypeError` or a `RangeError` that names it (`markers[0].location`, `baseColor`, …); `createGlobe` throws before it changes the page, and `update` sets none of its options when one is wrong. An `id` of a marker or an arc must be unique on the page, across globes (#200).
+
 ## [2.0.1] - 2026-12-05
 
 No change to the library's code.

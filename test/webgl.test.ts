@@ -715,4 +715,202 @@ describe('CSS anchors of markers and arcs with an id', () => {
       ':root{--cobe-visible-x\\3b \\7d body\\7b display\\3a none\\7d :1;--cobe-visible-Zürich_2-a:1;--cobe-visible-arc-a\\20 b:1;}',
     );
   });
+
+  it('keeps the anchors and the <style> of each globe its own, with ids unique on the page', () => {
+    // The anchors and `--cobe-visible-…` are names for the whole page, as
+    // cobe's are, so an id names one marker or arc of one globe.
+    const anchorsOf = (canvas: FakeCanvas) =>
+      canvas
+        .parentElement!.children.filter((child) =>
+          child.style.cssText.includes('anchor-name'),
+        )
+        .map((div) => div.style.cssText.split('anchor-name:')[1]);
+    const first = mount('none');
+    const second = mount('none');
+    const one = globeOf(first, {
+      width: 100,
+      height: 100,
+      markers: [{ location: [0, -90], size: 0.05, id: 'one' }],
+    });
+    globeOf(second, {
+      width: 100,
+      height: 100,
+      markers: [{ location: [0, 90], size: 0.05, id: 'two' }],
+      phi: Math.PI,
+    });
+    expect(anchorsOf(first)).toEqual(['--cobe-one']);
+    expect(anchorsOf(second)).toEqual(['--cobe-two']);
+    expect(head.children.map((style) => style.textContent)).toEqual([
+      ':root{--cobe-visible-one:1;}',
+      ':root{--cobe-visible-two:1;}',
+    ]);
+    // Moving one globe, or taking it off the page, leaves the other's.
+    one.update({ phi: Math.PI });
+    expect(head.children.map((style) => style.textContent)).toEqual([
+      ':root{}',
+      ':root{--cobe-visible-two:1;}',
+    ]);
+    one.destroy();
+    expect(anchorsOf(second)).toEqual(['--cobe-two']);
+    expect(head.children.map((style) => style.textContent)).toEqual([
+      ':root{--cobe-visible-two:1;}',
+    ]);
+  });
+});
+
+// setkernel/dotted-world-map#200: a component that mounts, unmounts and
+// mounts again (React StrictMode runs effects twice) leaves the page as it was.
+describe('destroy', () => {
+  // The page as a tree of tag names, with each canvas's display.
+  const tree = (node: FakeElement): unknown => [
+    node.tagName,
+    node.style.display,
+    node.children.map(tree),
+  ];
+
+  it.each([
+    ['with WebGL', {}],
+    ['without WebGL', 'none'],
+  ] as const)(
+    'puts the canvas back in its place, %s, mounted three times',
+    (_name, webgl) => {
+      const before = new FakeElement('p');
+      const after = new FakeElement('p');
+      const canvas = new FakeCanvas(webgl);
+      canvas.style.display = 'block';
+      body.append(before, canvas, after);
+      const page = [tree(head), tree(body)];
+      for (let mounts = 0; mounts < 3; mounts += 1) {
+        const globe = globeOf(canvas, {
+          width: 100,
+          height: 100,
+          markers: [{ location: [0, -90], size: 0.05, id: 'here' }],
+        });
+        // One wrapper, never a wrapper in a wrapper.
+        expect(canvas.parentElement!.tagName).toBe('DIV');
+        expect(canvas.parentElement!.parentElement).toBe(body);
+        expect(body.children).toHaveLength(3);
+        globe.destroy();
+        expect([tree(head), tree(body)]).toEqual(page);
+        expect(body.children[1]).toBe(canvas);
+        expect(canvas.parentElement).toBe(body);
+      }
+    },
+  );
+
+  it('leaves a canvas that was not on the page off it', () => {
+    const canvas = new FakeCanvas();
+    globeOf(canvas).destroy();
+    expect(canvas.parentElement).toBeNull();
+  });
+
+  it('leaves an element that is not a canvas as it was', () => {
+    const element = new FakeElement('div');
+    body.append(element);
+    createGlobe(element as unknown as HTMLElement).destroy();
+    expect(element.children).toEqual([]);
+    expect(element.parentElement).toBe(body);
+  });
+});
+
+// setkernel/dotted-world-map#200: each option is checked when it is given,
+// by createGlobe, update and getGlobeSVG, with an error that names it.
+describe('the options', () => {
+  const CASES: [string, Record<string, unknown>, typeof Error, string][] = [
+    // Numbers.
+    ['phi', { phi: '1' }, TypeError, 'phi must be a finite number, got "1"'],
+    ['theta', { theta: NaN }, TypeError, 'theta must be a finite number, got NaN'],
+    ['mapSamples', { mapSamples: -1 }, RangeError, 'mapSamples must be 0 or more, got -1'],
+    ['diffuse', { diffuse: -0.5 }, RangeError, 'diffuse must be 0 or more, got -0.5'],
+    ['opacity', { opacity: 2 }, RangeError, 'opacity must be between 0 and 1, got 2'],
+    ['scale', { scale: [1] }, TypeError, 'scale must be a finite number, got an array'],
+    ['width', { width: -1 }, RangeError, 'width must be a positive finite number, got -1'],
+    ['height', { height: '9' }, RangeError, 'height must be a positive finite number, got string'],
+    // Colours and pairs.
+    ['baseColor', { baseColor: '#fff' }, TypeError, 'baseColor must be an array of 3 numbers, [red, green, blue], got "#fff"'],
+    ['glowColor', { glowColor: [1, 1] }, TypeError, 'glowColor must be an array of 3 numbers'],
+    ['markerColor', { markerColor: [1, '0', 0] }, TypeError, 'markerColor[1] must be a finite number, got "0"'],
+    ['offset', { offset: [0, Infinity] }, TypeError, 'offset[1] must be a finite number, got Infinity'],
+    // Markers.
+    ['markers', { markers: 'x' }, TypeError, 'markers must be an array, got "x"'],
+    ['a marker', { markers: [null] }, TypeError, 'markers[0] must be an object, got null'],
+    ['a marker with no location', { markers: [{ size: 0.1 }] }, TypeError, 'markers[0].location must be an array of 2 numbers, [latitude, longitude], got undefined'],
+    ['a latitude', { markers: [{ location: [91, 0], size: 0.1 }] }, RangeError, 'markers[0].location[0] must be between -90 and 90, got 91'],
+    ['a marker size', { markers: [{ location: [0, 0], size: -1 }] }, RangeError, 'markers[0].size must be 0 or more, got -1'],
+    ['a marker colour', { markers: [{ location: [0, 0], size: 0.1 }, { location: [0, 0], size: 0.1, color: ['a', 0, 0] }] }, TypeError, 'markers[1].color[0] must be a finite number, got "a"'],
+    ['a marker id', { markers: [{ location: [0, 0], size: 0.1, id: 7 }] }, TypeError, 'markers[0].id must be a string, got 7'],
+    // Arcs.
+    ['arcs', { arcs: {} }, TypeError, 'arcs must be an array, got object'],
+    ['an arc end', { arcs: [{ from: [0, 0], to: [0, 'x'] }] }, TypeError, 'arcs[0].to[1] must be a finite number, got "x"'],
+    ['an arc progress', { arcs: [{ from: [0, 0], to: [0, 1], progress: [0, 1, 2] }] }, TypeError, 'arcs[0].progress must be a number or an array of 2 numbers, [start, end], got an array'],
+    ['an arc colour', { arcs: [{ from: [0, 0], to: [0, 1], color: 'red' }] }, TypeError, 'arcs[0].color must be an array of 3 numbers'],
+    ['arcColor', { arcColor: null, arcWidth: -2 }, RangeError, 'arcWidth must be 0 or more, got -2'],
+  ];
+
+  it.each(CASES)(
+    'names %s in a createGlobe error, and leaves the page as it was',
+    (_name, options, Kind, message) => {
+      const canvas = mount();
+      const page = body.children.slice();
+      expect(() => globeOf(canvas, options as COBEOptions)).toThrow(Kind);
+      expect(() => globeOf(canvas, options as COBEOptions)).toThrow(message);
+      expect(body.children).toEqual(page);
+      expect(head.children).toEqual([]);
+    },
+  );
+
+  it.each(CASES)(
+    'names %s in an update error, and sets no option',
+    (_name, options, Kind, message) => {
+      const canvas = mount('none');
+      const globe = globeOf(canvas, { width: 100, height: 100 });
+      const svg = canvas.parentElement!.children[1];
+      const drawn = svg.innerHTML;
+      const update = () =>
+        globe.update({ phi: 1, ...options } as Partial<COBEOptions>);
+      expect(update).toThrow(Kind);
+      expect(update).toThrow(message);
+      // `phi: 1` was valid, and is not set either.
+      globe.update({});
+      expect(svg.innerHTML).toBe(drawn);
+    },
+  );
+
+  it.each(CASES)(
+    'names %s in a getGlobeSVG error',
+    (_name, options, Kind, message) => {
+      const draw = () =>
+        getGlobeSVG({ mapSamples: 10, ...options } as COBEOptions);
+      expect(draw).toThrow(Kind);
+      expect(draw).toThrow(message);
+    },
+  );
+
+  it('checks context and onRender, which createGlobe alone takes', () => {
+    expect(() =>
+      globeOf(mount(), { context: 'webgl2' } as unknown as COBEOptions),
+    ).toThrow(new TypeError('context must be an object, got string'));
+    expect(() =>
+      globeOf(mount(), { onRender: true } as unknown as COBEOptions),
+    ).toThrow(new TypeError('onRender must be a function, got boolean'));
+    expect(() => globeOf(mount(), null as unknown as COBEOptions)).toThrow(
+      new TypeError('options must be an object, got null'),
+    );
+  });
+
+  it('takes what cobe takes: null for an option not given, a [start, end] progress, 0 for a default', () => {
+    expect(
+      getGlobeSVG({
+        mapSamples: 0,
+        devicePixelRatio: 0,
+        phi: null,
+        markers: [{ location: [-90, 540], size: 0, color: [2, -1, 0], id: '' }],
+        arcs: [
+          { from: [0, 0], to: [10, 10], progress: [0.2, 0.8] },
+          { from: [0, 0], to: [10, 10], progress: 0.5, id: 'a' },
+        ],
+        opacity: 0,
+      } as unknown as COBEOptions),
+    ).toMatch(/^<svg /);
+  });
 });

@@ -335,6 +335,10 @@ describe.each(PAYLOADS)('The value %j', (payload) => {
     TypeError,
     'map.countries and map.countryRuns must give each dot a country code',
   ];
+  const notPoly: [typeof Error, string] = [
+    TypeError,
+    'map.poly must be a GeoJSON Feature with a MultiPolygon geometry',
+  ];
   const refused: Record<string, [typeof Error, string]> = {
     version: [Error, 'map.version must be 2'],
     grid: [RangeError, "map.grid must be 'vertical' or 'diagonal'"],
@@ -356,6 +360,13 @@ describe.each(PAYLOADS)('The value %j', (payload) => {
     countryRuns: noCountry,
     'countryRuns.0': noCountry,
     'countryRuns.1': noCountry,
+    // `build` sets avoidOuterPins, which reads the polygons.
+    poly: notPoly,
+    'poly.type': notPoly,
+    'poly.geometry': notPoly,
+    'poly.geometry.type': notPoly,
+    'poly.geometry.coordinates': notPoly,
+    'poly.geometry.coordinates.0.0.0.0': notPoly,
   };
 
   it.each(fields.map((path) => [path.join('.'), path] as const))(
