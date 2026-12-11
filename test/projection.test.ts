@@ -508,3 +508,24 @@ describe('A precomputed map in a projection', () => {
     ).toThrow(TypeError);
   });
 });
+
+describe('An arc on a projected map', () => {
+  it("ends on its pins' cells, where the projection puts them", () => {
+    const map = new DottedMap({ height: 60, projection: { name: 'robinson' } });
+    const london = map.addPin({ lat: 51.5072, lng: -0.1276 });
+    const tokyo = map.addPin({ lat: 35.68, lng: 139.69 });
+    const arc = map.addArc({ from: london!, to: tokyo! });
+    expect([arc.from.x, arc.from.y, arc.to.x, arc.to.y]).toEqual([london!.x, london!.y, tokyo!.x, tokyo!.y]);
+    // A free end is projected too, not placed in Web Mercator.
+    const free = map.addArc({ from: { lat: 51.5072, lng: -0.1276 }, to: tokyo! });
+    expect(Math.abs(free.from.x - london!.x)).toBeLessThan(1);
+    expect(Math.abs(free.from.y - london!.y)).toBeLessThan(1);
+  });
+
+  it('refuses an end on the far side of an orthographic globe', () => {
+    const map = new DottedMap({ height: 60, projection: { name: 'orthographic', center: { lat: 40, lng: -100 } } });
+    expect(() => map.addArc({ from: { lat: 40, lng: -100 }, to: { lat: -40, lng: 80 } })).toThrow(
+      "The arc's to is a place this map's projection does not draw",
+    );
+  });
+});

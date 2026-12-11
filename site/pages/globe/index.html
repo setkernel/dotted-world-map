@@ -1,0 +1,64 @@
+<!--
+question: How do I draw a dotted globe as an SVG?
+name: Globe
+description: Draw the world as a dotted 3D globe in SVG, on the server or in the browser, with pins, great-circle arcs and country colours, and turn it by dragging.
+answer: Import `DottedGlobe` from `dotted-world-map/globe`, give it a `height`, and call `getSVG({ center })`: it returns the half of the globe that faces `center` as an SVG string. It needs no GPU and no browser, so it draws on a server, into a file or an `<img>`. In a browser, `spin()` draws it again on each frame, to turn it by dragging and on its own.
+related: pins, server-and-edge, compare
+playground: draw=globe&center.lat=25&center.lng=-30&outline=on&pins=51.51%2C+-0.13%2C+London%0A40.71%2C+-74.01%2C+New+York&svgOptions.color=%23e8590c&arcs=51.51%2C+-0.13%2C+40.71%2C+-74.01&arcColor=%23e8590c
+-->
+<p class="install"><code>npm install dotted-world-map</code></p>
+
+<h2 id="svg">A globe as an SVG string</h2>
+<p>
+  <code>height</code> is the globe's diameter in grid units, as a map's
+  <code>height</code> is its height: neighbouring dots are one unit apart.
+  <code>center</code> is the place in the middle of the view, and the globe
+  shows the half of the world that faces it. A pin is drawn where it is, and an
+  arc follows the great circle between its two places, the shortest way over
+  the sphere, up to the edge of the disc where it goes behind.
+</p>
+<!--example:globe.mjs-->
+<p>
+  The string holds no script and no style: write it to a file, send it as
+  <code>image/svg+xml</code> from a server or an edge function, or put it in an
+  <code>&lt;img&gt;</code>. <code>outline: true</code> draws the circle of the
+  sphere, and <code>title</code> names the globe for a screen reader, as a
+  map's does.
+</p>
+
+<h2 id="depth">Depth and colours</h2>
+<p>
+  Dots toward the limb, the edge of the disc, are smaller, so the sphere reads
+  as 3D. <code>limb.size</code> is the share of a dot's size it keeps at the
+  limb, 0.5 unless you say otherwise, and <code>limb.opacity</code> the share
+  of its opacity, 1 unless you say otherwise: <code>{ size: 1 }</code> draws
+  every dot alike. <code>countryColors</code> takes a colour for each country,
+  by its code, as a map's does.
+</p>
+<!--example:countries.mjs-->
+<p>
+  Each dot is the round end of a line with no length, so its colour is a
+  <code>stroke</code>: page CSS colours a country's dots with
+  <code>[data-country='IND'] { stroke: #c2410c; }</code>, where a map's would
+  set <code>fill</code>. The dots of each country are in a
+  <code>&lt;g data-country&gt;</code>, the arcs in a
+  <code>&lt;g data-arc&gt;</code> and the pins in a
+  <code>&lt;g data-pin&gt;</code>.
+</p>
+
+<h2 id="spin">Turn it in a browser</h2>
+<p>
+  <code>spin()</code> draws the globe into an element, then draws it again on
+  each animation frame: <code>speed</code> degrees a second, 10 unless you say
+  otherwise, and as far as the reader drags it with a mouse, a pen or a finger.
+  For a reader who asks for reduced motion it turns only when dragged.
+  <code>onFrame</code> is called with the centre of each frame, and
+  <code>stop()</code> stops it. Each frame is one <code>getSVG()</code>, with
+  one element for each country and depth rather than one for each dot, so a
+  browser draws it quickly.
+</p>
+<!--code:spin.html-->
+
+<h2 id="numbers">How long a frame takes</h2>
+<!--numbers:Globe-->
+<!--measured-->

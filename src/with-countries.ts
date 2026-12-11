@@ -34,6 +34,8 @@ export {
   vanDerGrinten,
 } from './without-countries';
 export type {
+  Arc,
+  ArcSvgOptions,
   DottedMapInstance,
   Grid,
   GridDot,
@@ -41,6 +43,7 @@ export type {
   MapData,
   MultiPolygonFeature,
   Pin,
+  PlacedArc,
   Point,
   Projection,
   ProjectionMaths,

@@ -278,6 +278,28 @@ pre {
   opacity: 0.25;
 }
 
+/* The playground's mode in use; its globe, or the SVG drawn in its place. */
+.play .modes [aria-pressed='true'] {
+  border-color: currentColor;
+  border-left-color: var(--accent);
+}
+
+.globe canvas,
+.globe svg {
+  display: block;
+  width: min(100%, 35vh);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+@media (min-width: 56rem) {
+  .globe canvas,
+  .globe svg {
+    width: min(100%, 60vh);
+  }
+}
+
 .stale #status {
   color: var(--accent);
 }
@@ -305,6 +327,13 @@ pre {
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+/* The fields of the other mode are hidden: a map's while a globe is drawn,
+   and a globe's otherwise, before the script runs too. */
+.controls[data-draw='globe'] [data-draw='map'],
+.controls:not([data-draw='globe']) [data-draw='globe'] {
+  display: none;
 }
 
 .controls > fieldset {
@@ -401,7 +430,9 @@ legend strong + code {
   margin: 1.5rem 0 2rem;
 }
 
-#presets-label {
+#presets-label,
+#modes-label,
+#globe-presets-label {
   grid-column: 1 / -1;
   font-size: 0.875rem;
   color: var(--muted);
