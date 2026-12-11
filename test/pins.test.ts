@@ -9,6 +9,7 @@ import type {
   Pin,
   Settings,
 } from '../src/with-countries.js';
+import { expandDotPaths } from './dot-paths.js';
 
 // At height 24 the world has a dot on Paris and none in the mid-Atlantic, on
 // both grids; `dotsAt` checks that before each test relies on it.
@@ -116,6 +117,8 @@ describe.each([
   // since the map's colour is on the group (setkernel/dotted-map-next#51).
   // `index` is a pin's `data-index`: a dot has none.
   const short = (value: number) => Number(value.toFixed(3));
+  // A hexagon's corners are found from its rounded centre and sizes
+  // (setkernel/dotted-world-map#183).
   const drawn = (
     shape: 'circle' | 'hexagon',
     { x, y }: { x: number; y: number },
@@ -130,13 +133,14 @@ describe.each([
       return `<circle cx="${short(x)}" cy="${short(y)}" r="${short(r)}"${attribute}/>`;
     }
     const h = r / Math.sqrt(3);
+    const [cx, cy, R, side, tip] = [x, y, r, h, 2 * h].map(short);
     const corners = [
-      [x + r, y - h],
-      [x + r, y + h],
-      [x, y + 2 * h],
-      [x - r, y + h],
-      [x - r, y - h],
-      [x, y - 2 * h],
+      [cx + R, cy - side],
+      [cx + R, cy + side],
+      [cx, cy + tip],
+      [cx - R, cy + side],
+      [cx - R, cy - side],
+      [cx, cy - tip],
     ];
     return `<polygon points="${corners
       .map((corner) => corner.map(short).join(','))
@@ -164,8 +168,9 @@ describe.each([
         svgOptions: { radius: 0 },
       })!;
 
-      // No setting: dots of 0.3 and pins of 0.6, in currentColor.
-      const svg = map.getSVG({ shape });
+      // No setting: dots of 0.3 and pins of 0.6, in currentColor. Each dot
+      // is read back from the path of its group.
+      const svg = expandDotPaths(map.getSVG({ shape }));
       expect(svg).toContain('<g fill="currentColor">');
       expect(svg).toContain(drawn(shape, dot, 0.3));
       expect(svg).toContain(drawn(shape, plain, 0.6, undefined, 0));
@@ -174,7 +179,9 @@ describe.each([
       expect(svg).toContain(drawn(shape, zero, 0, undefined, 3));
 
       // The default follows the map's radius, and the pin takes its colour.
-      const small = map.getSVG({ shape, radius: 0.22, color: '#123' });
+      const small = expandDotPaths(
+        map.getSVG({ shape, radius: 0.22, color: '#123' }),
+      );
       expect(small).toContain('<g fill="#123">');
       expect(small).toContain(drawn(shape, dot, 0.22));
       expect(small).toContain(drawn(shape, plain, 0.44, undefined, 0));

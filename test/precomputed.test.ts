@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import DottedMap, { getMapJSON } from '../src/with-countries.js';
 import DottedMapWithoutCountries from '../src/without-countries.js';
 import type { MapData, Pin, Settings } from '../src/with-countries.js';
+import { expandDotPaths } from './dot-paths.js';
 
 const GRIDS = ['vertical', 'diagonal'] as const;
 const MAPS: [string, Settings][] = [
@@ -284,9 +285,10 @@ describe('The country of each dot in a precomputed map', () => {
       '</g>',
       '</g>',
     ]);
-    // The same dots and pins as the main entry draws, grouped otherwise.
+    // The same dots and pins as the main entry draws, grouped otherwise: each
+    // dot read back from its group's path (setkernel/dotted-world-map#183).
     const shapes = (drawn: string) =>
-      (drawn.match(/<circle [^>]*\/>/g) ?? []).sort();
+      (expandDotPaths(drawn).match(/<circle [^>]*\/>/g) ?? []).sort();
     expect(shapes(svg)).toEqual(shapes(full.getSVG()));
     expect(shapes(svg)).toHaveLength(full.getPoints().length);
   });
@@ -341,7 +343,9 @@ describe('getSVG of a precomputed map', () => {
 
       expect(svg).toBe(draw(new DottedMap(settings)));
       expect(svg).toContain('<g fill="currentColor">');
-      expect(svg.match(/ r="0\.3"\/>/g)).toHaveLength(light.getPoints().length);
+      expect(expandDotPaths(svg).match(/ r="0\.3"\/>/g)).toHaveLength(
+        light.getPoints().length,
+      );
     },
   );
 });

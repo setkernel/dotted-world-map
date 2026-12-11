@@ -6,6 +6,10 @@
 // npm registry into a temporary directory at run time and removed after, so
 // package.json and the lockfile never change. Without the registry, their cells
 // read "not measured": no number is kept from an earlier run.
+// The frame time of the WebGL globes is measured in headless Chromium, driven
+// by playwright-core, which is fetched the same way. Chromium is not: install
+// it once with `npx playwright-core@1.65.2 install chromium-headless-shell`.
+// Without it, the frame time cells read "not measured".
 import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import {
@@ -29,6 +33,40 @@ const RUNS = 5;
 const HEIGHTS = [60, 100];
 const PRECOMPUTED = { height: 60 };
 const COUNTRY = 'FRA';
+// The frame time: cobe's README options on a 1000 × 1000 canvas at
+// devicePixelRatio 2, each frame an `update({ phi })` and a 1-pixel
+// readPixels that waits for the drawing, in software WebGL (SwiftShader) so a
+// machine's GPU does not change the number.
+const FRAMES = 200;
+const WARM_UP = 20;
+const PLAYWRIGHT = '1.65.2';
+const GLOBE = {
+  devicePixelRatio: 2,
+  width: 1000,
+  height: 1000,
+  phi: 0,
+  theta: 0,
+  dark: 0,
+  diffuse: 1.2,
+  scale: 1,
+  mapSamples: 16000,
+  mapBrightness: 6,
+  baseColor: [0.3, 0.3, 0.3],
+  markerColor: [1, 0.5, 1],
+  glowColor: [1, 1, 1],
+  offset: [0, 0],
+  markers: [
+    { location: [37.7595, -122.4367], size: 0.03 },
+    { location: [40.7128, -74.006], size: 0.1, color: [1, 0, 0] },
+  ],
+  arcs: [{ from: [37.7595, -122.4367], to: [40.7128, -74.006] }],
+  arcColor: [1, 0.5, 1],
+  arcWidth: 0.5,
+  arcHeight: 0.3,
+  markerElevation: 0.02,
+  // Software WebGL is what this measures: ours would draw SVG without this.
+  context: { failIfMajorPerformanceCaveat: false },
+};
 const SVG_MAPS = [
   ['world, height 60, circles', { height: 60 }, {}],
   ['world, height 60, hexagons', { height: 60 }, { shape: 'hexagon' }],
@@ -38,9 +76,15 @@ const SVG_MAPS = [
     {},
   ],
 ];
+// The globe's frames: `getSVG({ center })` from 20° N, its longitude turned a
+// degree a frame, as `spin` turns it.
+const GLOBE_FRAMES = 360;
+const GLOBE_CENTER = { lat: 20, lng: 0 };
 // `like`: the same API as ours, so its SVG and grid time are measured with the
 // same calls. `na`: why the SVG and grid cells of the others read "n/a".
 // `createMap`: its main entry is the API of our `svg-dotted-map` entry.
+// `globe`: its main entry draws a globe, as our `globe` entry does.
+// `createGlobe`: its main entry is the API of our `webgl` entry.
 const ALTERNATIVES = [
   { name: 'dotted-map', version: '3.1.0', like: true },
   {
@@ -52,6 +96,8 @@ const ALTERNATIVES = [
   {
     name: 'cobe',
     version: '2.1.0',
+    globe: true,
+    createGlobe: true,
     na: 'draws a WebGL globe on a canvas: it makes no SVG and builds no grid of this kind',
   },
 ];
@@ -154,14 +200,24 @@ const bundle = async (entry, work) => {
   return sizes(readFileSync(join(outDir, file)));
 };
 // What a consumer of the light entry ships: it, its dependencies and a
-// precomputed world map, drawn at the default options.
-const lightBundle = async (lightEntry, mapJSON, work) => {
+// precomputed world map, drawn at the default options. With `projection`,
+// the map is drawn in it, and the app imports its maths to place a pin.
+const lightBundle = async (lightEntry, mapJSON, work, projection) => {
   const dir = join(work, `light-${(bundles += 1)}`);
   mkdirSync(dir);
   writeFileSync(join(dir, 'map.json'), mapJSON);
   writeFileSync(
     join(dir, 'app.mjs'),
-    `import DottedMap from ${JSON.stringify(lightEntry)};
+    projection
+      ? `import DottedMap, { ${projection} } from ${JSON.stringify(lightEntry)};
+import map from './map.json';
+export default () => {
+  const dottedMap = new DottedMap({ map, projection: ${projection} });
+  dottedMap.addPin({ lat: 48.8566, lng: 2.3522 });
+  return dottedMap.getSVG();
+};
+`
+      : `import DottedMap from ${JSON.stringify(lightEntry)};
 import map from './map.json';
 export default () => new DottedMap({ map }).getSVG();
 `,
@@ -201,6 +257,43 @@ console.log(JSON.stringify([built - start, performance.now() - built]));`;
       cached: median(runs.map(([, cached]) => cached)),
     };
   });
+// Each run is a fresh Node process that imports the globe entry, times the
+// first `new DottedGlobe({ height })`, which builds the sphere's grid, then
+// each of GLOBE_FRAMES frames, and gives their median.
+const globeTimes = (entry) =>
+  HEIGHTS.map((height) => {
+    const script = `import { DottedGlobe } from ${JSON.stringify(pathToFileURL(entry).href)};
+const start = performance.now();
+const globe = new DottedGlobe({ height: ${height} });
+const built = performance.now() - start;
+const frames = [];
+for (let lng = 0; lng < ${GLOBE_FRAMES}; lng += 1) {
+  const t = performance.now();
+  globe.getSVG({ center: { lat: ${GLOBE_CENTER.lat}, lng: ${GLOBE_CENTER.lng} + lng } });
+  frames.push(performance.now() - t);
+}
+frames.sort((a, b) => a - b);
+console.log(JSON.stringify([built, frames[Math.floor(frames.length / 2)]]));`;
+    const runs = Array.from({ length: RUNS }, () =>
+      JSON.parse(
+        execFileSync(
+          process.execPath,
+          ['--input-type=module', '--eval', script],
+          { encoding: 'utf8' },
+        ),
+      ),
+    );
+    return {
+      built: median(runs.map(([built]) => built)),
+      frame: median(runs.map(([, frame]) => frame)),
+    };
+  });
+// The frame at GLOBE_CENTER: its size, and its dots (each is `M x y h0`).
+const globeFrames = ({ DottedGlobe }) =>
+  HEIGHTS.map((height) => {
+    const svg = new DottedGlobe({ height }).getSVG({ center: GLOBE_CENTER });
+    return { dots: svg.match(/h0/g).length, ...sizes(Buffer.from(svg)) };
+  });
 
 const measureOurs = async (work) => {
   const pkg = readJSON(join(root, 'package.json'));
@@ -217,6 +310,10 @@ const measureOurs = async (work) => {
   const lib = await import(pathToFileURL(entry).href);
   const mapJSON = lib.getMapJSON(PRECOMPUTED);
   const lock = readJSON(join(root, 'package-lock.json'));
+  const svgGlobeEntry = join(
+    root,
+    esmEntry({ exports: pkg.exports['./globe'] }),
+  );
   return {
     label: `${pkg.name} ${pkg.version}`,
     entryFile: esmEntry(pkg).replace(/^\.\//, ''),
@@ -227,8 +324,22 @@ const measureOurs = async (work) => {
     })),
     bundle: await bundle(entry, work),
     light: await lightBundle(lightEntry, mapJSON, work),
+    lightRobinson: await lightBundle(
+      lightEntry,
+      lib.getMapJSON({ ...PRECOMPUTED, projection: { name: 'robinson' } }),
+      work,
+      'robinson',
+    ),
     createMap: await bundle(
       join(root, esmEntry({ exports: pkg.exports['./svg-dotted-map'] })),
+      work,
+    ),
+    globe: await bundle(svgGlobeEntry, work),
+    globeFrames: globeFrames(await import(pathToFileURL(svgGlobeEntry).href)),
+    globeTimes: globeTimes(svgGlobeEntry),
+    globeEntry: join(root, esmEntry({ exports: pkg.exports['./webgl'] })),
+    createGlobe: await bundle(
+      join(root, esmEntry({ exports: pkg.exports['./webgl'] })),
       work,
     ),
     precomputed: sizes(Buffer.from(mapJSON)),
@@ -244,8 +355,10 @@ const measureOurs = async (work) => {
   };
 };
 
-const measureAlternative = async (alt, work) => {
-  const prefix = join(work, alt.name);
+// Installs `name@version` from the registry into a folder of its own in
+// `work`, and returns that folder.
+const install = (name, version, work) => {
+  const prefix = join(work, name);
   mkdirSync(prefix);
   writeFileSync(join(prefix, 'package.json'), '{ "private": true }\n');
   const [cmd, ...args] = npm;
@@ -254,7 +367,7 @@ const measureAlternative = async (alt, work) => {
     [
       ...args,
       'install',
-      `${alt.name}@${alt.version}`,
+      `${name}@${version}`,
       '--prefix',
       prefix,
       '--no-save',
@@ -267,6 +380,11 @@ const measureAlternative = async (alt, work) => {
     ],
     { stdio: ['ignore', 'ignore', 'pipe'], timeout: 180_000 },
   );
+  return prefix;
+};
+
+const measureAlternative = async (alt, work) => {
+  const prefix = install(alt.name, alt.version, work);
   const dir = join(prefix, 'node_modules', alt.name);
   const pkg = readJSON(join(dir, 'package.json'));
   if (pkg.version !== alt.version) {
@@ -283,6 +401,11 @@ const measureAlternative = async (alt, work) => {
     license: pkg.license ?? 'not set in package.json',
   };
   if (alt.createMap) result.createMap = result.bundle;
+  if (alt.globe) result.globe = result.bundle;
+  if (alt.createGlobe) {
+    result.createGlobe = result.bundle;
+    result.globeEntry = entry;
+  }
   if (alt.like) {
     const lib = await import(pathToFileURL(entry).href);
     const light = join(
@@ -296,9 +419,75 @@ const measureAlternative = async (alt, work) => {
   return result;
 };
 
+// The median time of a frame of each globe, in ms, in the order given:
+// `entries` are ES module files whose `createGlobe` is named or the
+// default export. Each runs in a page of its own, served from memory. The
+// function given to page.evaluate runs in the page.
+/* global document, performance */
+const frameTimes = async (entries, work) => {
+  const prefix = install('playwright-core', PLAYWRIGHT, work);
+  const { chromium } = await import(
+    pathToFileURL(join(prefix, 'node_modules', 'playwright-core', 'index.mjs'))
+      .href
+  );
+  const browser = await chromium.launch({
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  try {
+    const times = [];
+    for (const entry of entries) {
+      const page = await browser.newPage();
+      await page.route('http://measure.invalid/**', (route) =>
+        route.request().url().endsWith('/globe.js')
+          ? route.fulfill({
+              contentType: 'text/javascript',
+              body: readFileSync(entry),
+            })
+          : route.fulfill({
+              contentType: 'text/html',
+              body: '<canvas style="width:500px;height:500px"></canvas>',
+            }),
+      );
+      await page.goto('http://measure.invalid/');
+      times.push(
+        await page.evaluate(
+          async ([options, frames, warmUp]) => {
+            const lib = await import('/globe.js');
+            const createGlobe = lib.createGlobe ?? lib.default;
+            const canvas = document.querySelector('canvas');
+            const globe = createGlobe(canvas, options);
+            if (canvas.style.display === 'none') {
+              throw new Error('the globe was not drawn with WebGL');
+            }
+            const gl =
+              canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+            const pixel = new Uint8Array(4);
+            const samples = [];
+            for (let i = 0; i < warmUp + frames; i += 1) {
+              const start = performance.now();
+              globe.update({ phi: i * 0.01 });
+              gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+              if (i >= warmUp) samples.push(performance.now() - start);
+            }
+            globe.destroy();
+            samples.sort((a, b) => a - b);
+            return samples[Math.floor(samples.length / 2)];
+          },
+          [GLOBE, FRAMES, WARM_UP],
+        ),
+      );
+      await page.close();
+    }
+    return times;
+  } finally {
+    await browser.close();
+  }
+};
+
 const work = mkdtempSync(join(tmpdir(), 'dotted-world-map-measure-'));
 let ours;
 const alternatives = [];
+let frameError;
 try {
   ours = await measureOurs(work);
   for (const alt of ALTERNATIVES) {
@@ -311,6 +500,19 @@ try {
         ?.trim();
       alternatives.push({ ...alt, error: reason ?? 'unknown error' });
     }
+  }
+  const globes = [ours, ...alternatives.filter((alt) => alt.globeEntry)];
+  try {
+    const times = await frameTimes(
+      globes.map((r) => r.globeEntry),
+      work,
+    );
+    globes.forEach((r, i) => (r.frame = times[i]));
+  } catch (error) {
+    frameError = String(error.stderr || error.message)
+      .split('\n')
+      .find((line) => line.trim())
+      ?.trim();
   }
 } catch (error) {
   console.error(`measure failed: ${error.message}`);
@@ -364,6 +566,16 @@ const ROWS = [
     (r) => r.createMap?.gzip,
     true,
   ],
+  [
+    'SVG globe `DottedGlobe` bundled with its dependencies, minified: gzip bytes',
+    (r) => r.globe?.gzip,
+    true,
+  ],
+  [
+    'WebGL globe `createGlobe` bundled with its dependencies, minified: gzip bytes',
+    (r) => r.createGlobe?.gzip,
+    true,
+  ],
   ['runtime dependencies in package.json', (r) => r.directDeps.length, true],
   [
     'packages installed with it (dependencies of dependencies too)',
@@ -391,15 +603,27 @@ const ROWS = [
       ms,
     ],
   ]),
-].map(([name, pick, lower = false, format = String]) => ({
+  [
+    `WebGL globe, cobe's README options, 1000 × 1000 at devicePixelRatio 2: frame time in software WebGL (median of ${FRAMES})`,
+    (r) => r.frame,
+    true,
+    ms,
+    true,
+  ],
+].map(([name, pick, lower = false, format = String, frame = false]) => ({
   name,
   pick,
   lower,
   format,
+  frame,
 }));
+// A globe whose frame time could not be measured reads "not measured".
 const cell = (row, result) => {
   if (result.error) return 'not measured';
   const value = row.pick(result);
+  if (value === undefined && result.globeEntry && row.frame) {
+    return 'not measured';
+  }
   return value === undefined ? 'n/a' : row.format(value);
 };
 
@@ -468,10 +692,28 @@ ${table(
       ours.light.brotli,
     ],
     [
+      '`without-countries` with `robinson` imported, to place a pin, its dependencies and a precomputed Robinson world map at height 60',
+      ours.lightRobinson.bytes,
+      ours.lightRobinson.gzip,
+      ours.lightRobinson.brotli,
+    ],
+    [
       '`svg-dotted-map` (`createMap`, the API of svg-dotted-map) and its dependencies',
       ours.createMap.bytes,
       ours.createMap.gzip,
       ours.createMap.brotli,
+    ],
+    [
+      '`globe` (`DottedGlobe` and `spin`) and its dependencies',
+      ours.globe.bytes,
+      ours.globe.gzip,
+      ours.globe.brotli,
+    ],
+    [
+      '`webgl` (`createGlobe`, the API of cobe) and its dependencies',
+      ours.createGlobe.bytes,
+      ours.createGlobe.gzip,
+      ours.createGlobe.brotli,
     ],
     [
       'the precomputed world map at height 60 alone (`getMapJSON({ height: 60 })`)',
@@ -521,6 +763,35 @@ ${table(
   ]),
 )}
 
+## Globe
+
+\`dotted-world-map/globe\`: \`new DottedGlobe({ height })\` builds the grid of the
+sphere once, and each frame is one \`getSVG({ center })\`. The frames turn the
+centre a degree of longitude each, from ${GLOBE_CENTER.lat}° N ${GLOBE_CENTER.lng}° E, ${GLOBE_FRAMES} of them, as
+\`spin\` turns a globe. "First globe" is the first \`new DottedGlobe({ height })\`
+in a new Node process; "one frame" is the median frame of that process. Both are
+the median of ${RUNS} processes, on the CPU above. The frame's size and dots are
+those of the view from ${GLOBE_CENTER.lat}° N ${GLOBE_CENTER.lng}° E, at the default options.
+
+${table(
+  [
+    'globe',
+    `first globe, fresh process (median of ${RUNS})`,
+    `one frame (median of ${RUNS})`,
+    'frame: dots',
+    'frame: bytes',
+    'frame: gzip bytes',
+  ],
+  HEIGHTS.map((height, i) => [
+    `world, height ${height}`,
+    ms(ours.globeTimes[i].built),
+    ms(ours.globeTimes[i].frame),
+    ours.globeFrames[i].dots,
+    ours.globeFrames[i].bytes,
+    ours.globeFrames[i].gzip,
+  ]),
+)}
+
 ## Against the alternatives
 
 Each library at its own defaults, with the same calls: \`new DottedMap({ height })\`,
@@ -546,6 +817,7 @@ ${alternatives
   )
   .filter(Boolean)
   .join('\n')}
+- The frame time is one \`update({ phi })\` and a 1-pixel \`readPixels\`, which waits for the drawing, in headless Chromium with SwiftShader, after ${WARM_UP} frames, with cobe's README markers and arc.${frameError ? ` Not measured: ${frameError}.` : ''}
 
 ## Where an alternative is better than us
 

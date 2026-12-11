@@ -18,9 +18,40 @@ const map = new DottedMap({
     lng: { min: -130, max: -60 }
   },
   grid: 'diagonal',     // 'diagonal' (default) | 'vertical' (the 1.x default)
+  projection: {         // One of ten projections (default: none, Web Mercator)
+    name: 'robinson',
+    center: { lat: 0, lng: 0 }
+  },
   avoidOuterPins: false // Prevent pins outside region/countries
 });
 ```
+
+### Projections
+
+`projection` takes the names and the `center` of dotted-map 3.x, so dotted-map code with a `projection` runs unchanged. With no `projection`, the map is in spherical Web Mercator (EPSG:3857), as in 1.x and 2.0.
+
+| `name` | Projection | On |
+| --- | --- | --- |
+| `'mercator'` | Mercator | the WGS84 ellipsoid, as in dotted-map: a place is under a tenth of a row from where the default puts it at `height: 60` |
+| `'equirectangular'` | Equirectangular (plate carrée) | the ellipsoid |
+| `'robinson'` | Robinson | a sphere |
+| `'equalEarth'` | Equal Earth | the ellipsoid |
+| `'mollweide'` | Mollweide | a sphere |
+| `'miller'` | Miller cylindrical | a sphere |
+| `'sinusoidal'` | Sinusoidal | the ellipsoid |
+| `'orthographic'` | Orthographic: the globe seen from far away | the ellipsoid |
+| `'gallPeters'` | Gall–Peters: cylindrical equal-area, true at 45° | the ellipsoid |
+| `'vanDerGrinten'` | Van der Grinten I | a sphere |
+
+`center` is in degrees, and each of its numbers defaults to `0`. `center.lng` is the central meridian of every projection: the map is cut at the opposite meridian. `center.lat` is the latitude the orthographic globe is seen from; the other projections leave it out.
+
+The maths are built in, without proj4, and are those proj4 2.23.0 does for the projection strings of dotted-map 3.1.0: a city falls in the same cell of the grid as in dotted-map 3.1.0 (`test/projection.test.ts` holds each projection to dotted-map's own output). With a projection:
+
+- `region` is still in degrees, and the grid fits the box of 101 points along each side of the region and along its diagonal, as dotted-map does. On the orthographic globe this box can cut off the edge of the disc.
+- `region` and pins can reach the poles (±90°), except in `'mercator'`, which keeps the Web Mercator range.
+- No dot is drawn off the projection's outline: past the edge of a row of Robinson, or outside the circle of Van der Grinten. dotted-map takes such a cell to the edge, and draws a dot there when the edge is on land.
+- `getPin` and `addPin` return `undefined` for a place on the far side of the orthographic globe, as dotted-map does.
+- A precomputed map stores its `projection`. To place pins on it with the `without-countries` entry, pass the projection's maths: see [Precomputing the map](#precomputing-the-map).
 
 ### Methods
 
@@ -53,6 +84,61 @@ Get pin coordinates for a lat/lng position.
 const pin = map.getPin({ lat: 40.7589, lng: -73.9851 });
 // Returns: { x, y, lat, lng }
 ```
+
+`x` and `y` are those of the grid cell nearest to the place, and `lat` and `lng` those of the cell's centre. In a [projection](#projections), a cell whose centre is off the projection's outline gives the place's own `lat` and `lng`, and a place on the far side of the orthographic globe gives `undefined`.
+
+#### `map.addArc(options)`
+Add an arc: a curve from one place to another.
+
+```js
+const london = map.addPin({ lat: 51.5072, lng: -0.1276 });
+
+const arc = map.addArc({
+  from: london,                       // { lat, lng }: a place, or the point addPin() returned
+  to: { lat: 40.7128, lng: -74.006 }, // { lat, lng }
+  svgOptions: {                       // Visual options
+    color: '#e8590c',                 // Stroke colour (default: the map's color)
+    width: 0.3,                       // Stroke width in grid units, 0 or more (default: 0.3)
+    curvature: 0.2                    // How far it bows, as a fraction of its length (default: 0.2)
+  },
+  data: { route: 'LHR-JFK' }          // Custom data
+});
+// Returns: { from: { x, y, lat, lng }, to: { x, y, lat, lng }, data, svgOptions }
+```
+
+An arc ends exactly where `from` and `to` fall on the map, in its projection, Web Mercator: what `addArc()` returns has each `x` and `y` in full, and the SVG with 3 decimals. A pin snaps to the nearest cell of the grid, so a pin and an arc end on the same `lat` and `lng` can be up to about 0.7 grid units apart. To end an arc on a pin, pass the point that `addPin()` returns as `from` or `to`, as above: the arc then ends on the pin's cell, where `getSVG()` draws the pin. That holds on the edge of the map too, where a pin's cell can be past 180° of longitude and its `lat` and `lng` a place on the other side of the map. It is the point that this map's `addPin()` returned that does it: a copy of its `lat` and `lng` is a place like any other.
+
+The map is flat and does not wrap: an arc from Tokyo to San Francisco crosses the world map from right to left, and does not leave it at 180° of longitude. An end outside the map's region is outside the viewBox, as a pin there is. `avoidOuterPins` is for pins only: an arc may start or end at sea.
+
+The arc is a quadratic curve. `curvature` is how far its middle is from the straight line between its ends, as a fraction of that line's length: `0` draws the straight line, and the default, `0.2`, bows it by a fifth of its length toward the top of the map, whichever way it goes. A negative curvature bows it toward the bottom. An arc straight up or down bows to the right.
+
+`getSVG()` draws every arc in one group after the pins, one `<path>` each, in the order they were added. The arc above, on `new DottedMap({ height: 60 })`:
+
+```svg
+…<g data-pin="">…</g><g data-arc="" fill="none" stroke="currentColor" stroke-width="0.3" stroke-linecap="round"><path d="M63 14.722Q47.724 7.12 36.953 20.354" pathLength="1" stroke="#e8590c" stroke-width="0.3"/></g></g></svg>
+```
+
+The group holds the stroke of each arc that sets none: the map's `color`, 0.3 wide. An arc's own `svgOptions.color` and `svgOptions.width` are its path's `stroke` and `stroke-width`. Page CSS on `[data-arc]` restyles every arc, and a map with no arc has no `<g data-arc="">`. `data` is not drawn.
+
+Each path has `pathLength="1"`: to CSS the arc is 1 long, whatever its size, so a dash of 1 and a gap of 2 cover it, and moving the dash animates its drawing with no script. On a map drawn with `getSVG({ className: 'routes' })` and inline in the page:
+
+```css
+@media (prefers-reduced-motion: no-preference) {
+  .routes [data-arc] path {
+    stroke-dasharray: 1 2;
+    stroke-dashoffset: 1;
+    animation: draw-arc 2s ease-out forwards;
+  }
+}
+
+@keyframes draw-arc {
+  to { stroke-dashoffset: 0; }
+}
+```
+
+At an offset of 1 the arc is in the gap and nothing shows; at 0 the dash covers it. An `<img>` cannot see the page's CSS, so it draws the arcs whole. The [arcs guide](https://dotted-world-map.com/arcs/) has the animation running.
+
+The `lat` and `lng` of `from` and `to` are checked as a pin's are (the point of a pin was checked by `addPin()`), and the error names the end: `from.lat must be a finite number, got undefined`, `to.lng must be between -180 and 180, got 181`.
 
 #### `map.getPoints()`
 Get all points on the map.
@@ -108,7 +194,7 @@ The dots of each country are in a group of their own, and every pin is in one gr
 <svg …><g fill="currentColor"><g data-country="USA">…</g><g data-country="CAN">…</g>…<g data-pin="">…</g></g></svg>
 ```
 
-`data-country` is the country's code, as in `countries` (`FRA`). The groups come in the order of each country's first drawn dot, from the top, and a country with no dot on the map has no group. A pin replaces the dot under it. `<g data-pin="">` is written on a map with no pin too.
+`data-country` is the country's code, as in `countries` (`FRA`). The groups come in the order of each country's first drawn dot, from the top, and a country with no dot on the map has no group. A pin replaces the dot under it. `<g data-pin="">` is written on a map with no pin too. A map with arcs has a `<g data-arc="">` after the pins: see [`map.addArc(options)`](#mapaddarcoptions).
 
 Each pin has a `data-index`, and a `data-label` and a `<title>` when it has a `label`:
 
@@ -141,7 +227,7 @@ Each colour is checked as `color` is, and goes on the country's group as its `co
 
 Use CSS on `data-country` for a map inline in a page: it follows the page's theme, and hover needs no new SVG. Use `countryColors` when the SVG leaves the page. CSS on the group still wins over `countryColors`, so the two can be mixed.
 
-A colour (`color`, `backgroundColor`, each colour of `countryColors` and a pin's `svgOptions.color`) is written as given when it is one of:
+A colour (`color`, `backgroundColor`, each colour of `countryColors`, and a pin's or an arc's `svgOptions.color`) is written as given when it is one of:
 
 - a hex colour of 3, 4, 6 or 8 digits: `#abc`, `#abcd`, `#a1b2c3`, `#a1b2c3d4`;
 - a word of letters: a named colour, `currentColor`, `transparent`, `inherit`;
@@ -232,9 +318,13 @@ import type { GridDot, Pin, Point, Region, SvgSettings } from 'dotted-world-map'
 | `Pin`, `SvgOptions` | The argument of `addPin()` and `getPin()`, and its `svgOptions`. |
 | `Point` | The point of a pin: what `addPin()` and `getPin()` return, with `x`, `y`, `lat`, `lng`, `data?` and `svgOptions?`. |
 | `GridDot` | A dot of the grid: `{ x, y }`. `getPoints()` returns `(GridDot \| Point)[]`. |
+| `Arc`, `ArcSvgOptions` | The argument of `addArc()`, and its `svgOptions`. |
+| `PlacedArc` | An arc as `addArc()` returns it: `from` and `to`, each with `x`, `y`, `lat` and `lng`, then `data?` and `svgOptions?`. |
 | `SvgSettings` | The argument of `getSVG()`. |
+| `Projection`, `ProjectionName` | A `projection`: `{ name, center? }`, as dotted-map 3.x types it, and its ten names. |
+| `ProjectionMaths` | The maths of one projection, such as `robinson`: the `projection` of the `without-countries` entry. |
 
-The type argument of a map is the type of its pins' `data`. `Pin` and `Point` take the same argument:
+The type argument of a map is the type of its pins' and arcs' `data`. `Pin`, `Point`, `Arc` and `PlacedArc` take the same argument:
 
 ```ts
 interface Office {
@@ -260,15 +350,16 @@ Upgrading from 1.x: `data` was `any`, so write `new DottedMap<MyData>(…)` wher
 Every string written into the SVG is escaped, and every number written is a finite number, so no option can add markup or script to the output.
 
 ### Options that cannot be drawn
-A colour, a radius or a shape that cannot be drawn is not replaced by a default. `getSVG()` and `addPin()` throw an error whose message names the option, and nothing is written or stored:
+A colour, a radius or a shape that cannot be drawn is not replaced by a default. `getSVG()`, `addPin()` and `addArc()` throw an error whose message names the option, and nothing is written or stored:
 
 | Option | Valid | Error |
 | --- | --- | --- |
 | `shape` | `'circle'` or `'hexagon'`. | `RangeError`; `TypeError` when it is not a string |
 | `color`, `backgroundColor`, `svgOptions.color`, each colour of `countryColors` (named as `countryColors.FRA`) | A colour in CSS syntax: the forms are listed under [`map.getSVG(options)`](#mapgetsvgoptions). | `RangeError`; `TypeError` when it is not a string |
-| `radius`, `svgOptions.radius` | A finite number of 0 or more. A string such as `'5px'` is not read as a number. | `TypeError` when it is not a finite number; `RangeError` when it is negative |
+| `radius`, `svgOptions.radius`, and an arc's `svgOptions.width` | A finite number of 0 or more. A string such as `'5px'` is not read as a number. | `TypeError` when it is not a finite number; `RangeError` when it is negative |
+| An arc's `svgOptions.curvature` | A finite number: negative bows the arc the other way. | `TypeError` |
 
-A pin's `svgOptions` are checked in `addPin()`, so the error points at the pin. `getSVG()` checks them again when it writes them, for a point that changed after it was added.
+A pin's `svgOptions` are checked in `addPin()`, and an arc's in `addArc()`, so the error points at the pin or the arc. `getSVG()` checks them again when it writes them, for a point or an arc that changed after it was added.
 
 ```js
 try {
@@ -308,11 +399,14 @@ Upgrading from 1.x: the default `color` is `currentColor` (1.x wrote `current`, 
 | Setting | Limit | Error |
 | --- | --- | --- |
 | `height`, `width` | Each one given must be a finite number above 0 (`NaN`, `Infinity`, `0` and negative numbers are refused). At least one is required. | `RangeError`; `Error` when both are missing |
-| `region.lat.min`, `region.lat.max` | Between −85.0511287798066 and 85.0511287798066, the Web Mercator latitude range. The projection has no value at the poles. | `RangeError` |
+| `region.lat.min`, `region.lat.max` | Between −85.0511287798066 and 85.0511287798066, the Web Mercator latitude range, with no `projection` or with `'mercator'`: Mercator has no value at the poles. Between −90 and 90 in the other projections. | `RangeError` |
 | `region.lng.min`, `region.lng.max` | Between −180 and 180. | `RangeError` |
 | Grid size | At most 1,000,000 cells (columns × rows). The world map reaches it at a height of about 690 on the vertical grid and about 640 on the diagonal grid, which has more rows. | `RangeError` |
 | `countries` | An array of country codes: the ids of `countries.geo.json`, which are ISO 3166-1 alpha-3 codes in capitals (`FRA`). Northern Cyprus and Somaliland have no ISO code: they are `CYN` and `SOL`. Kosovo is `CS-KM`. | `Error` |
 | `grid` | `'diagonal'` (the default) or `'vertical'` (the default in 1.x). | `Error` |
+| `projection` | An object whose `name` is one of the ten of [Projections](#projections). | `RangeError` for another name; `TypeError` when it is not an object |
+| `projection.center` | An object; `lat` between −90 and 90 and `lng` between −180 and 180, each a number or left out. | `RangeError`; `TypeError` when it is not an object |
+| `region` and `projection` | The projection draws some of the region: an orthographic globe with the whole region on its far side draws none. | `RangeError` |
 
 A map of `countries` without a `region` uses the countries' own bounding box, which may pass the latitude limit (Antarctica does).
 
@@ -393,6 +487,18 @@ const mapJsonString = getMapJSON({ height: 60, grid: 'diagonal', avoidOuterPins:
 
 `new DottedMap({ map, avoidOuterPins: true })` from the `without-countries` entry throws when `map` has no polygons. The error says to pass `avoidOuterPins: true` to `getMapJSON`.
 
+A map made with a [`projection`](#projections) stores it, with its centre in full: `"projection":{"name":"robinson","center":{"lat":0,"lng":0}}`. The `without-countries` entry draws such a map with no maths at all. To place pins on it, import the projection's maths from that entry and pass them as `projection`; a bundler keeps only the projections the app imports:
+
+```js
+import DottedMap, { robinson } from 'dotted-world-map/without-countries';
+import map from './robinson-map.json'; // getMapJSON({ height: 60, projection: { name: 'robinson' } })
+
+const dottedMap = new DottedMap({ map, projection: robinson });
+dottedMap.addPin({ lat: 48.8566, lng: 2.3522 });
+```
+
+Without them, `addPin` and `getPin` throw an error that names the import, and the constructor throws when `projection` is the maths of another projection than `map.projection`. The main entry exports the same ten names.
+
 ```js
 // Step 2: Use lightweight version in your app
 import DottedMap from 'dotted-world-map/without-countries';
@@ -431,11 +537,12 @@ What an app's bundle pays, with every dependency inside: the ES module entry bun
 
 | Bundle | Minified | Gzipped | Use Case |
 |--------|---------:|--------:|----------|
-| `dotted-world-map` and its dependency | 61,954 B | 43,708 B | Full functionality with countries |
-| `dotted-world-map/without-countries`, its dependency and a precomputed world map (`height: 60`) | 17,791 B | 7,678 B | Precomputed maps only |
+| `dotted-world-map` and its dependency | 68,297 B | 46,444 B | Full functionality with countries |
+| `dotted-world-map/without-countries`, its dependency and a precomputed world map (`height: 60`) | 18,567 B | 8,025 B | Precomputed maps only |
+| The same with `robinson` imported to place a pin, and a precomputed Robinson world map (`height: 60`) | 20,795 B | 9,108 B | A precomputed map in a projection, with pins: only the projection imported is bundled |
 | The precomputed world map alone (`getMapJSON({ height: 60 })`: default grid, no polygons) | 6,356 B | 2,430 B | The data the `without-countries` entry reads (1.x format: 124,511 B) |
 
-The published entry files on their own, without the dependency, are 57,377 B (`index.mjs`) and 6,783 B (`without-countries.mjs`) minified. `npm run size`, which CI runs, fails when the gzipped size of a published file grows by more than 10% over `size-baseline.json`.
+The published entry files on their own, without the dependency, are 63,718 B (`index.mjs`) and 11,889 B (`without-countries.mjs`) minified. `npm run size`, which CI runs, fails when the gzipped size of a published file grows by more than 10% over `size-baseline.json`.
 
 ## Performance
 
@@ -445,8 +552,8 @@ Time to build the world map on the default grid, from [`docs/numbers.md`](number
 
 | `height` | dots | first map in a fresh process (median of 5) | second map, from the cache (median of 5) |
 |---|---:|---:|---:|
-| 60 | 3,085 | 39.5 ms | 0.042 ms |
-| 100 | 8,549 | 65.2 ms | 0.047 ms |
+| 60 | 3,085 | 40.6 ms | 0.042 ms |
+| 100 | 8,549 | 74.3 ms | 0.048 ms |
 
 ### Caching
 

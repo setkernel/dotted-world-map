@@ -85,12 +85,16 @@ cpSync(SITE, OUT, {
   filter: (src) => src !== sources && !src.startsWith(sources + sep),
 });
 
-// The playground (app.js) runs the built ESM entry, which imports packages by
-// name, so the page gets an import map to copies of them in lib/. The
-// interactive entry is there too, for the playground and the guide pages.
+// The playground (app.js) runs the built ESM entries, the main one and the
+// globe, which import packages by name, so the page gets an import map to
+// copies of them in lib/. Its WebGL globe mode (globe.js) and the WebGL globe
+// guide run the webgl entry, which imports nothing. The interactive entry is
+// there too, for the playground and the guide pages.
 const IMPORTS = {
   'dotted-world-map': './lib/dotted-world-map.js',
   'dotted-world-map/interactive': './lib/interactive.js',
+  'dotted-world-map/globe': './lib/dotted-world-map-globe.js',
+  'dotted-world-map/webgl': './lib/dotted-world-map-webgl.js',
 };
 cpSync(
   new URL('../index.mjs', import.meta.url),
@@ -99,6 +103,14 @@ cpSync(
 cpSync(
   new URL('../interactive.mjs', import.meta.url),
   new URL('lib/interactive.js', OUT),
+);
+cpSync(
+  new URL('../globe.mjs', import.meta.url),
+  new URL('lib/dotted-world-map-globe.js', OUT),
+);
+cpSync(
+  new URL('../webgl.mjs', import.meta.url),
+  new URL('lib/dotted-world-map-webgl.js', OUT),
 );
 for (const name of [
   '@turf/boolean-point-in-polygon',
@@ -228,11 +240,16 @@ const breadcrumbs = (...steps) => ({
 // The guide pages, in the order the home page and llms.txt list them: each
 // answers one question. Each is a folder of site/pages/ with an index.html
 // (a block of `key: value` lines in a comment, then the page's body) and the
-// example files the body shows.
+// example files the body shows. A page of migrate/, for code that moves here
+// from another library, is an index.md: its body is Markdown, which is its
+// part of llms-full.txt too.
 const GUIDES = [
   'hexagon-map',
   'pins',
+  'arcs',
   'highlight-countries',
+  'projections',
+  'globe',
   'dark-mode',
   'server-and-edge',
   'react',
@@ -241,30 +258,44 @@ const GUIDES = [
   'svelte',
   'astro',
   'tooltips',
+  'webgl-globe',
   'compare',
+  'migrate/dotted-map',
+  'migrate/svg-dotted-map',
+  'migrate/magic-ui',
+  'migrate/aceternity',
 ];
-const folders = readdirSync(PAGES_SRC, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
-  .map((entry) => entry.name);
+const pageOf = (slug) =>
+  ['index.html', 'index.md'].find((file) =>
+    existsSync(new URL(`${slug}/${file}`, PAGES_SRC)),
+  );
+const foldersOf = (path) =>
+  readdirSync(new URL(path, PAGES_SRC), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+    .map((entry) => path + entry.name);
+// A folder with no page of its own, such as migrate/, holds pages.
+const folders = foldersOf('').flatMap((name) =>
+  pageOf(name) ? [name] : foldersOf(`${name}/`),
+);
 for (const name of new Set([...folders, ...GUIDES])) {
   if (!folders.includes(name) || !GUIDES.includes(name)) {
     throw new Error(`site/pages/${name}/ and GUIDES must name the same pages`);
   }
 }
 const guides = GUIDES.map((slug) => {
-  const source = readFileSync(new URL(`${slug}/index.html`, PAGES_SRC), 'utf8');
+  const file = `site/pages/${slug}/${pageOf(slug) ?? 'index.html'}`;
+  const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
   const [, head, body] =
     source.match(/^<!--\n([\s\S]*?)\n-->\n([\s\S]*)$/) ?? [];
-  if (!head) throw new Error(`site/pages/${slug}/index.html has no <!-- -->`);
+  if (!head) throw new Error(`${file} has no <!-- -->`);
   const meta = Object.fromEntries(
     head.split('\n').map((line) => line.match(/^(\w+): (.+)$/)?.slice(1) ?? []),
   );
   for (const key of ['question', 'name', 'description', 'answer', 'related']) {
-    if (!meta[key])
-      throw new Error(`site/pages/${slug}/index.html has no ${key}`);
+    if (!meta[key]) throw new Error(`${file} has no ${key}`);
   }
   // The question is the <h1>; the title is the question when it fits.
-  return { slug, path: `/${slug}/`, title: meta.question, ...meta, body };
+  return { slug, path: `/${slug}/`, title: meta.question, ...meta, file, body };
 });
 
 const FILL = {
@@ -305,14 +336,28 @@ const NUMBERS = readFileSync(
   new URL('../docs/numbers.md', import.meta.url),
   'utf8',
 );
-// Markdown from docs/numbers.md as HTML: paragraphs, lists and tables.
+// The cells of a row of a Markdown table.
+const cellsOf = (line) =>
+  line
+    .slice(1, -1)
+    .split('|')
+    .map((cell) => cell.trim());
+// Markdown, from docs/numbers.md or a page of migrate/, as HTML: `## `
+// headings, paragraphs, lists and tables, with code, bold and links in them.
 const markdown = (text) =>
   text
     .trim()
     .split(/\n{2,}/)
     .map((block) => {
       const inline = (s) =>
-        html(s).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        html(s)
+          .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+          .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>');
+      if (block.startsWith('## ')) {
+        const title = block.slice(3);
+        const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        return `<h2 id="${id.replace(/^-|-$/g, '')}">${inline(title)}</h2>`;
+      }
       const lines = block.split('\n');
       if (lines.every((line) => line.startsWith('- '))) {
         return `<ul>\n${lines.map((line) => `<li>${inline(line.slice(2))}</li>`).join('\n')}\n</ul>`;
@@ -320,26 +365,58 @@ const markdown = (text) =>
       if (!lines.every((line) => line.startsWith('|'))) {
         return `<p>${inline(lines.join(' '))}</p>`;
       }
-      const [head, rule, ...rows] = lines.map((line) =>
-        line
-          .slice(1, -1)
-          .split('|')
-          .map((cell) => cell.trim()),
-      );
+      const [head, rule, ...rows] = lines.map(cellsOf);
       const right = rule.map((cell) => cell.endsWith(':'));
       const row = (cells, tag) =>
         `<tr>${cells.map((c, i) => `<${tag}${right[i] ? ' class="num"' : ''}>${inline(c)}</${tag}>`).join('')}</tr>`;
       return `<div class="table"><table>\n<thead>${row(head, 'th')}</thead>\n<tbody>\n${rows.map((r) => row(r, 'td')).join('\n')}\n</tbody>\n</table></div>`;
     })
     .join('\n');
-const numbers = (heading) => {
-  const section = NUMBERS.split(/^## /m).find((s) =>
+const section = (heading) => {
+  const found = NUMBERS.split(/^## /m).find((s) =>
     s.startsWith(`${heading}\n`),
   );
-  if (!section) throw new Error(`docs/numbers.md has no ## ${heading}`);
-  return markdown(section.slice(heading.length + 1));
+  if (!found) throw new Error(`docs/numbers.md has no ## ${heading}`);
+  return found.slice(heading.length + 1);
 };
 const measured = (key) => NUMBERS.match(new RegExp(`^- ${key}: (.+)$`, 'm'))[1];
+// The markers of a page that stand for text of docs/numbers.md, as Markdown:
+// no number of a page is typed into it.
+const NUMBERS_OF = {
+  numbers: section,
+  measured: () =>
+    `Measured on ${measured('Date')} by \`scripts/measure.mjs\`: ${measured('Measured')}.`,
+  // The comparison with one library: the rows of the table that have a value
+  // for it, with our column and its own, then the rows where it is better.
+  versus: (library) => {
+    const [head, ...rows] = section('Against the alternatives')
+      .split('\n')
+      .filter((line) => line.startsWith('|'))
+      .map(cellsOf);
+    const ours = head.findIndex((name) => name.endsWith('(ours)'));
+    const theirs = head.findIndex((name) => name.startsWith(`${library} `));
+    if (ours < 0 || theirs < 0) {
+      throw new Error(`docs/numbers.md does not compare us with ${library}`);
+    }
+    const better = section('Where an alternative is better than us')
+      .split('\n')
+      .filter((line) => line.startsWith(`- **${library} `));
+    return [
+      [head, ...rows.filter((row) => row[theirs] !== 'n/a')]
+        .map((row) => `| ${row[0]} | ${row[ours]} | ${row[theirs]} |`)
+        .join('\n'),
+      ...(better.length
+        ? [`Where ${head[theirs]} is better:`, better.join('\n')]
+        : []),
+    ].join('\n\n');
+  },
+};
+// The entry of this package that has the API of each library a page of
+// migrate/ is for: code written for that library changes its import to it.
+const DROP_IN = {
+  'dotted-map': 'dotted-world-map',
+  'svg-dotted-map': 'dotted-world-map/svg-dotted-map',
+};
 
 const TEMPLATE = readFileSync(new URL('page.html', PAGES_SRC), 'utf8');
 const attr = (s) => escape(s).replace(/"/g, '&quot;');
@@ -358,11 +435,12 @@ for (const guide of guides) {
   const where = `site/pages/${guide.slug}/`;
   const styles = [];
   let importMapped = false;
-  const examples = (files) =>
+  // The body as Markdown, for llms-full.txt: kept when the page is Markdown.
+  const text = [];
+  const examples = (files, change = (source) => source) =>
     files.split(' ').map((file) => {
-      const source = readFileSync(
-        new URL(`${guide.slug}/${file}`, PAGES_SRC),
-        'utf8',
+      const source = change(
+        readFileSync(new URL(`${guide.slug}/${file}`, PAGES_SRC), 'utf8'),
       );
       const marked = source.match(
         /^[ \t]*\/\/ <run>\n([\s\S]*?)^[ \t]*\/\/ <\/run>\n/m,
@@ -395,22 +473,47 @@ for (const guide of guides) {
       process.chdir(cwd);
     }
   };
-  const figure = (example) =>
-    `<figure class="code"><figcaption><code>${escape(example.file)}</code></figcaption><pre><code>${escape(example.shown)}</code></pre></figure>`;
+  // The files of a page of migrate/: each as it is written for the other
+  // library ("before"), then with its import changed to our entry of DROP_IN
+  // and nothing else ("after"). The build runs the second, so the page's
+  // claim, that the import is all that changes, holds or the build fails.
+  const migrated = (files) => {
+    const after = examples(files, (source) =>
+      source.replace(
+        /(\bfrom\s*["'])([^"']+)/g,
+        (all, from, name) => from + (DROP_IN[name] ?? name),
+      ),
+    );
+    return examples(files).flatMap((before, i) => {
+      if (before.source === after[i].source) {
+        throw new Error(`${where}${before.file} imports no library of DROP_IN`);
+      }
+      return [
+        { ...before, code: undefined, label: 'Before: ' },
+        { ...after[i], label: 'After: ' },
+      ];
+    });
+  };
+  const figure = ({ file, shown, label = '' }) =>
+    `<figure class="code"><figcaption>${label}<code>${escape(file)}</code></figcaption><pre><code>${escape(shown)}</code></pre></figure>`;
+  const fenced = ({ file, shown, label = '' }) =>
+    `${label}\`${file}\`\n\n\`\`\`${file.split('.').pop().replace('mjs', 'js')}\n${shown}\`\`\``;
   const show = async (kind, files) => {
-    const list = examples(files);
+    const list = kind === 'migrate' ? migrated(files) : examples(files);
     for (const { file } of list) {
       mkdirSync(new URL('.', new URL(`${guide.slug}/${file}`, RUN)), {
         recursive: true,
       });
     }
     const runnable = list.filter((e) => e.code !== undefined);
-    if (kind === 'example' && !runnable.length) {
+    // A `code` or `script` block draws no map at build time.
+    const draws = kind !== 'code' && kind !== 'script';
+    if (draws && !runnable.length) {
       throw new Error(`${where}: nothing in ${files} runs to draw the map`);
     }
     let svg;
     for (const example of runnable) {
-      const last = kind === 'example' && example === runnable.at(-1);
+      const last = draws && example === runnable.at(-1);
       const module = await run(example, last);
       if (!last) continue;
       svg = module.svg;
@@ -432,6 +535,7 @@ for (const guide of guides) {
     for (const { file, source } of list) {
       if (file.endsWith('.css')) styles.push(source);
     }
+    text.push(...list.map(fenced));
     const code = list.map(figure).join('\n');
     if (kind === 'script') {
       const scripts = list.filter((e) => e.file.endsWith('.js'));
@@ -452,25 +556,46 @@ for (const guide of guides) {
     }
     if (!svg) return code;
     const names = runnable.map((e) => `<code>${escape(e.file)}</code>`);
-    return `${code}\n<figure class="map">${svg}<figcaption>Drawn by ${names.join(' and ')}${list.length > runnable.length ? ', with the CSS above,' : ''} when this page was built.</figcaption></figure>`;
+    const how =
+      kind === 'migrate'
+        ? ', with its import changed,'
+        : list.length > runnable.length
+          ? ', with the CSS above,'
+          : '';
+    return `${code}\n<figure class="map">${svg}<figcaption>Drawn by ${names.join(' and ')}${how} when this page was built.</figcaption></figure>`;
   };
-  const BODY = {
-    example: (files) => show('example', files),
-    code: (files) => show('code', files),
-    script: (files) => show('script', files),
-    numbers: (heading) => numbers(heading),
-    measured: () =>
-      `<p>Measured on ${escape(measured('Date'))} by <code>scripts/measure.mjs</code>: ${html(measured('Measured'))}.</p>`,
+  const isMarkdown = guide.file.endsWith('.md');
+  // What a page has between two markers: HTML as it is, or Markdown, which
+  // in llms-full.txt is under the page's question and has whole URLs.
+  const between = (from, to) => {
+    const written = guide.body.slice(from, to);
+    if (!isMarkdown) return written;
+    text.push(
+      written
+        .trim()
+        .replace(/^## /gm, '#### ')
+        .replace(/\]\(\//g, `](${ORIGIN}/`),
+    );
+    return written.trim() ? `\n${markdown(written)}\n` : '\n';
   };
   let body = '';
   let at = 0;
   for (const match of guide.body.matchAll(/<!--(\w+)(?::([^>]+?))?-->/g)) {
-    const fill = BODY[match[1]];
-    if (!fill) throw new Error(`${where}index.html: unknown ${match[0]}`);
-    body += guide.body.slice(at, match.index) + (await fill(match[2]));
-    at = match.index + match[0].length;
+    const [marker, name, arg] = match;
+    body += between(at, match.index);
+    if (NUMBERS_OF[name]) {
+      const numbers = NUMBERS_OF[name](arg);
+      text.push(numbers);
+      body += markdown(numbers);
+    } else if (['example', 'code', 'migrate', 'script'].includes(name)) {
+      body += await show(name, arg);
+    } else {
+      throw new Error(`${guide.file}: unknown ${marker}`);
+    }
+    at = match.index + marker.length;
   }
-  body += guide.body.slice(at);
+  body += between(at);
+  if (isMarkdown) guide.markdown = text.filter(Boolean).join('\n\n');
 
   const url = ORIGIN + guide.path;
   const trail = breadcrumbs(
@@ -479,7 +604,7 @@ for (const guide of guides) {
   );
   const related = guide.related.split(/,\s*/).map((slug) => {
     const other = guides.find((g) => g.slug === slug);
-    if (!other) throw new Error(`${where}index.html: no page ${slug}`);
+    if (!other) throw new Error(`${guide.file}: no page ${slug}`);
     return `<li><a href="${other.path}">${escape(other.question)}</a></li>`;
   });
   if (guide.playground) {
@@ -677,10 +802,12 @@ for (const country of countries) {
   const run = new URL(`countries/${slug}.mjs`, RUN);
   writeFileSync(run, `${source}export { svg };\n`);
   const { svg } = await import(run.href);
-  const dots = svg.match(/<circle /g).length;
   const bytes = Buffer.byteLength(svg);
-  // The same grid as the map on the page: the package keeps it.
+  // The same grid as the map on the page: the package keeps it. Its points
+  // are the dots of that map, which has no pin; the SVG draws the dots of a
+  // country as one path, so they are not counted there.
   const drawn = new DottedMap({ height, ...settings });
+  const dots = drawn.getPoints().length;
 
   // The four files.
   mkdirSync(new URL(`.${path}`, OUT), { recursive: true });
@@ -827,7 +954,7 @@ writeFileSync(
 
 - [Quick start](${ORIGIN}/#quick-start): install, draw a map with pins and get it back as an SVG string
 - [Options](${ORIGIN}/#playground): every option of the map, getSVG() and addPin(), drawn live, with the code that draws it
-- [Full documentation](${ORIGIN}/llms-full.txt): the quick start, every option and the framework recipes as one Markdown file
+- [Full documentation](${ORIGIN}/llms-full.txt): the quick start, every option, the framework recipes and the pages on moving from another library as one Markdown file
 - [Country maps](${ORIGIN}${INDEX[1]}): a dotted map of each of ${countries.length} countries, as SVG files to download, with the code that draws it
 - [Recipes](${REPO}#recipes): plain HTML, React, Vue, Svelte, Astro, Next.js, Node.js, an edge function, precomputed maps, pins, one country, highlighted countries and dark mode
 - [Questions](${ORIGIN}/#questions): what it is, frameworks, servers and edge functions, pins, licence
@@ -846,9 +973,9 @@ ${FAQ.map(([q, a]) => `### ${q}\n\n${a}`).join('\n\n')}
 `,
 );
 
-// llms-full.txt: the README's quick start and recipes, then the reference in
-// docs/api.md, as one Markdown file, so the text has one source. A `## ` line
-// in a code block is not a heading.
+// llms-full.txt: the README's quick start and recipes, the reference in
+// docs/api.md, then the pages of migrate/, as one Markdown file, so the text
+// has one source. A `## ` line in a code block is not a heading.
 const SECTIONS = [
   ['README.md', ['Quick start', 'Recipes']],
   [
@@ -893,6 +1020,16 @@ writeFileSync(
 Website: ${ORIGIN}/. Source: ${REPO}. Version ${pkg.version}.
 
 ${sections.join('\n\n')}
+
+## Moving from another library
+
+${guides
+  .filter((g) => g.markdown)
+  .map(
+    (g) =>
+      `### ${g.question}\n\n${g.answer}\n\nPage: ${ORIGIN}${g.path}\n\n${g.markdown}`,
+  )
+  .join('\n\n')}
 `,
 );
 

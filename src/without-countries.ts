@@ -1,5 +1,24 @@
 import inside from '@turf/boolean-point-in-polygon';
 import { fromMercator, toMercator } from './projection';
+import type { Projection, ProjectionMaths } from './projections';
+
+export {
+  equalEarth,
+  equirectangular,
+  gallPeters,
+  mercator,
+  miller,
+  mollweide,
+  orthographic,
+  robinson,
+  sinusoidal,
+  vanDerGrinten,
+} from './projections';
+export type {
+  Projection,
+  ProjectionMaths,
+  ProjectionName,
+} from './projections';
 
 export interface Region {
   lat: { min: number; max: number };
@@ -34,6 +53,46 @@ export interface Pin<TData = unknown> {
    * `TypeError` when it is not a string.
    */
   label?: string;
+}
+
+/** The look of one arc: each option left out takes the arc group's. */
+export interface ArcSvgOptions {
+  /** The arc's stroke. Default: the map's `color`. */
+  color?: string;
+  /** The width of the stroke, in grid units, 0 or more. Default: 0.3. */
+  width?: number;
+  /**
+   * How far the middle of the arc is from the straight line between its
+   * ends, as a fraction of that line's length: 0 draws the line, and a
+   * negative curvature bows the arc the other way. A positive one bows it
+   * toward the top of the map, or to the right for an arc straight up or
+   * down. Default: 0.2.
+   */
+  curvature?: number;
+}
+
+/**
+ * The argument of `addArc()`. `from` and `to` are places in degrees, as a
+ * pin's `lat` and `lng` are, or points that the map's `addPin()` returned:
+ * the arc then ends on that pin. `TData` is the type of the arc's `data`:
+ * the type argument of its map.
+ */
+export interface Arc<TData = unknown> {
+  from: { lat: number; lng: number };
+  to: { lat: number; lng: number };
+  data?: TData;
+  svgOptions?: ArcSvgOptions;
+}
+
+/**
+ * An arc as `addArc()` returns it: each end has the `lat` and `lng` it was
+ * given, and the `x` and `y` where it is drawn, in full.
+ */
+export interface PlacedArc<TData = unknown> {
+  from: { x: number; y: number; lat: number; lng: number };
+  to: { x: number; y: number; lat: number; lng: number };
+  data?: TData;
+  svgOptions?: ArcSvgOptions;
 }
 
 export interface SvgSettings {
@@ -137,6 +196,11 @@ export interface MapData {
   height: number;
   region: Region;
   /**
+   * The projection the map is drawn in, with its centre, as `getMapJSON` was
+   * given it. Without it, the map is in spherical Web Mercator.
+   */
+  projection?: Projection;
+  /**
    * The dots: one array for each row of the grid, from the top. A row holds
    * its runs of dots from the left, two numbers for each run: the column of
    * its first dot, then the number of dots in it.
@@ -171,6 +235,14 @@ export interface WithoutCountriesSettings {
   map: MapData;
   /** Needs `map.poly`: the constructor throws when the map has none. */
   avoidOuterPins?: boolean;
+  /**
+   * The maths of `map.projection`, to place pins on a map drawn in it:
+   * `import DottedMap, { robinson } from 'dotted-world-map/without-countries'`
+   * and `new DottedMap({ map, projection: robinson })`. The map is drawn
+   * without it, and `addPin` and `getPin` throw. The constructor throws when
+   * its name is not the one of `map.projection`.
+   */
+  projection?: ProjectionMaths;
 }
 
 export interface Image {
@@ -199,11 +271,26 @@ export interface DottedMapInstance<TData = unknown> {
   addPin(pin: Pin<TData>): Point<TData> | undefined;
   /**
    * Returns the point of the grid cell nearest to the pin, and `undefined`
-   * for a pin that `avoidOuterPins` rejects. Throws a `TypeError` when `lat`
-   * or `lng` is not a finite number, and a `RangeError` when `lat` is outside
-   * the Web Mercator range (±85.0511287798066) or `lng` outside ±180.
+   * for a pin that `avoidOuterPins` rejects or that is on the far side of an
+   * orthographic globe. The point's `lat` and `lng` are those of the cell's
+   * centre, or the pin's own when the centre is off the projection's outline.
+   * Throws a `TypeError` when `lat` or `lng` is not a finite number, and a
+   * `RangeError` when `lng` is outside ±180 or `lat` outside ±90, or outside
+   * the Web Mercator range (±85.0511287798066) on a map with no projection or
+   * in `mercator`.
    */
   getPin(pin: Pin<TData>): Point<TData> | undefined;
+  /**
+   * Stores an arc from `from` to `to` and returns it. `getSVG` draws it as a
+   * curve that starts and ends exactly where the two places fall on the map,
+   * not on the grid cell a pin there snaps to. An end that is a point this
+   * map's `addPin` returned is on that pin's cell, where `getSVG` draws the
+   * pin, at the edge of the map too. `avoidOuterPins` does not
+   * apply to it, and an end outside the map's region is outside the viewBox.
+   * Throws as `getPin` does for each `lat` and `lng` (named `from.lat` …
+   * `to.lng`), and as `getSVG` does for an `svgOptions` that cannot be drawn.
+   */
+  addArc(arc: Arc<TData>): PlacedArc<TData>;
   /**
    * Every point of the map: each dot of the grid, as `{ x, y }`, or the pin
    * on its cell, then the pins on cells that have no dot. Only a pin has
@@ -217,7 +304,7 @@ export interface DottedMapInstance<TData = unknown> {
    * 3 decimals: `getPoints()` has every position in full. Throws a `TypeError`
    * or a `RangeError` that names the option when a `shape`, `color`,
    * `backgroundColor` or `radius`, a colour of `countryColors`, or a point's
-   * `svgOptions`, cannot be drawn, a `TypeError` when a `title`, a
+   * or an arc's `svgOptions`, cannot be drawn, a `TypeError` when a `title`, a
    * `description`, a `className` or a pin's `label` is not a string, one
    * when `countryColors` is not an object, and one when `interactive` is
    * not a boolean. Each pin has a `data-index`: the number of `addPin()`
@@ -318,12 +405,18 @@ const checkCountryColors = (value: unknown): Map<string, string> => {
   return colors;
 };
 
-const checkRadius = (option: string, value: unknown): number => {
+const checkFinite = (option: string, value: unknown): number => {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw refused(option, 'a finite number', value, TypeError);
   }
-  if (value < 0) throw refused(option, '0 or more', value, RangeError);
   return value;
+};
+
+const checkRadius = (option: string, value: unknown): number => {
+  if (checkFinite(option, value) < 0) {
+    throw refused(option, '0 or more', value, RangeError);
+  }
+  return value as number;
 };
 
 // A pin's own colour and radius; each is `undefined` where the pin sets none.
@@ -337,6 +430,21 @@ const checkSvgOptions = (svgOptions: SvgOptions): SvgOptions => {
       radius === undefined ? radius : checkRadius('svgOptions.radius', radius),
   };
 };
+
+// An arc's own colour, width and curvature, checked as a pin's are: by
+// `addArc`, then again by `getSVG`.
+const checkArcOptions = ({
+  color,
+  width,
+  curvature,
+}: ArcSvgOptions): ArcSvgOptions => ({
+  color: color === undefined ? color : checkColor('svgOptions.color', color),
+  width: width === undefined ? width : checkRadius('svgOptions.width', width),
+  curvature:
+    curvature === undefined
+      ? curvature
+      : checkFinite('svgOptions.curvature', curvature),
+});
 
 const XML_ENTITIES: Record<string, string> = {
   '&': '&amp;',
@@ -388,6 +496,29 @@ const sanitizeNumericValue = (value: unknown): number => {
 const short = (value: number): number =>
   sanitizeNumericValue(Math.round(value * 1000) / 1000);
 
+// Numbers of a path's `d`, each as `short` gives it: with no 0 before the
+// point (`.5`, `-.5`), and a space between two only where the second would
+// otherwise be read as part of the first (`.3.3` is 0.3 then 0.3).
+const pathNumbers = (...values: number[]): string =>
+  values
+    .map(short)
+    .join(' ')
+    .replace(/(^| |-)0\./g, '$1.')
+    .replace(/ (?=-)|(\.\d+) (?=\.)/g, '$1');
+
+// The sizes of a dot or a pin of radius `radius`, each as the SVG holds it:
+// the radius, half a side of the hexagon, and the distance from the centre to
+// its top corner. The radius is the distance from the centre to the middle of
+// a side, so the hexagon wraps the circle of the same radius: its left and
+// right sides are `radius` away, and each side is 2 × radius / √3 long. On
+// the diagonal grid, hexagons of radius 0.5 tile edge to edge. 1.x put the
+// corners 2 × radius from the centre. A dot and a pin round their sizes, and
+// their centre, alike, so a hexagon is the same shape wherever it is.
+const sizesOf = (radius: number): number[] => {
+  const halfSide = radius / Math.sqrt(3);
+  return [radius, halfSide, 2 * halfSide].map(short);
+};
+
 const notFinite = (field: string): TypeError =>
   new TypeError(`${field} must be a finite number`);
 
@@ -395,10 +526,11 @@ const notFinite = (field: string): TypeError =>
 const MAX_LATITUDE = 85.0511287798066;
 const MAX_LONGITUDE = 180;
 
-// A pin's `lat` or `lng`, checked before it is projected: the maths takes any
-// number, and gives NaN or a position off the map for one out of range.
+// A pin's `lat` or `lng`, or an arc's `from.lat` …, checked before it is
+// projected: the maths takes any number, and gives NaN or a position off the
+// map for one out of range.
 const checkCoordinate = (
-  field: 'lat' | 'lng',
+  field: string,
   value: unknown,
   limit: number,
 ): number => {
@@ -504,6 +636,7 @@ const readCountries = ({ countries, countryRuns }: MapData, dots: Dot[]) => {
 function createDottedMapWithoutCountries<TData>({
   map,
   avoidOuterPins = false,
+  projection,
 }: WithoutCountriesSettings): DottedMapInstance<TData> {
   const {
     version,
@@ -511,6 +644,7 @@ function createDottedMapWithoutCountries<TData>({
     width,
     height,
     region,
+    projection: drawnIn,
     poly, // polygon data for avoidOuterPins feature
   } = map;
   // Every field comes from the caller's JSON in the precomputed entry, so each
@@ -527,9 +661,32 @@ function createDottedMapWithoutCountries<TData>({
   if (grid !== 'vertical' && grid !== 'diagonal') {
     throw refused('map.grid', "'vertical' or 'diagonal'", grid);
   }
+  // The projection's name and centre, read as dotted-map 3.x reads them: a
+  // `center`, `lat` or `lng` left out is 0. This entry has no list of the
+  // names: the maths passed for it must have its name.
+  const { lat: lat0 = 0, lng: lng0 = 0 }: Partial<Projection['center']> =
+    drawnIn?.center ?? {};
+  if (
+    drawnIn !== undefined &&
+    (typeof drawnIn?.name !== 'string' || ![lat0, lng0].every(Number.isFinite))
+  ) {
+    throw new TypeError(
+      'map.projection must be a name and a center of finite numbers',
+    );
+  }
+  if (projection !== undefined && projection?.name !== drawnIn?.name) {
+    throw refused(
+      'projection',
+      `the maths of map.projection (${drawnIn ? JSON.stringify(drawnIn.name) : 'none: the map is in Web Mercator'})`,
+      projection?.name,
+      Error,
+    );
+  }
+  const plane = projection?.setup({ lat: lat0, lng: lng0 });
 
   // What follows from the fields is rebuilt as the main entry computed it:
-  // the row height, the corners of the region in Web Mercator, and the dots.
+  // the row height, the box of the region on the projection's plane, and the
+  // dots. In Web Mercator the box is the one of the region's corners.
   const ystep = grid === 'diagonal' ? Math.sqrt(3) / 2 : 1;
   const corner = (bound: 'min' | 'max') => {
     for (const axis of ['lng', 'lat'] as const) {
@@ -539,8 +696,9 @@ function createDottedMapWithoutCountries<TData>({
     }
     return toMercator(region.lng[bound], region.lat[bound]);
   };
-  const [X_MIN, Y_MIN] = corner('min');
-  const [X_MAX, Y_MAX] = corner('max');
+  let [X_MIN, Y_MIN] = corner('min');
+  let [X_MAX, Y_MAX] = corner('max');
+  if (plane) [X_MIN, Y_MIN, X_MAX, Y_MAX] = plane.box(region);
   const X_RANGE = X_MAX - X_MIN;
   const Y_RANGE = Y_MAX - Y_MIN;
   // Never written to: every map built from this `map` shares the dots.
@@ -561,13 +719,64 @@ function createDottedMapWithoutCountries<TData>({
   // reads it, and leaves a polygon whose box does not hold the pin. A
   // precomputed map has `poly` alone, and one test against all of it.
   const { land = [poly as InsidePolygon] } = map as { land?: InsidePolygon[] };
-  // This map's own pins, by cell.
+  // This map's own pins, by cell, and its own arcs, in the order they were
+  // added.
   const pins = new Map<string, Point<TData>>();
   // The `data-index` of each pin: the number of `addPin` calls before the
   // one that added it, those that stored nothing included, so that it is the
   // pin's index in a list that is added in a loop.
   const indexOf = new WeakMap<Point<TData>, number>();
   let added = 0;
+  const arcs: PlacedArc<TData>[] = [];
+  // Every point this map's `addPin` returned. An arc that ends on one ends on
+  // its pin's cell: on an edge cell past 180° of longitude or past the
+  // latitude limit, the cell's `lat` and `lng` are a place on the far side of
+  // the map, or just out of range.
+  const addedPoints = new WeakSet<object>();
+
+  // Where `lng` and `lat` fall on this map, in grid units: a pin snaps from
+  // there to the nearest cell, and an arc ends there. Undefined for a place
+  // the map's projection does not draw: the far side of the globe.
+  const project = (lng: number, lat: number): [number, number] | undefined => {
+    if (drawnIn && !plane) {
+      throw new Error(
+        `A pin needs the maths of map.projection: pass projection: ${drawnIn.name}, from dotted-world-map/without-countries`,
+      );
+    }
+    const projected = plane ? plane.forward(lng, lat) : toMercator(lng, lat);
+    if (!projected) return undefined;
+    const [googleX, googleY] = projected;
+    return [
+      (width * (googleX - X_MIN)) / X_RANGE,
+      (height * (Y_MAX - googleY)) / Y_RANGE,
+    ];
+  };
+
+  // Only Mercator has no value at the poles.
+  const MAX_LAT = drawnIn && drawnIn.name !== 'mercator' ? 90 : MAX_LATITUDE;
+
+  // An end of an arc: its place, checked as a pin's is, and its position.
+  // A map whose region has no width or no height gives it none, as it gives
+  // a pin none. The point of a pin of this map gives its cell.
+  const arcEnd = (end: 'from' | 'to', place?: { lat: number; lng: number }) => {
+    if (place && addedPoints.has(place)) {
+      const { x, y, lat, lng } = place as Point<TData>;
+      return { x, y, lat, lng };
+    }
+    const lat = checkCoordinate(`${end}.lat`, place?.lat, MAX_LAT);
+    const lng = checkCoordinate(`${end}.lng`, place?.lng, MAX_LONGITUDE);
+    const position = project(lng, lat);
+    if (!position) {
+      throw new Error(
+        `The arc's ${end} is a place this map's projection does not draw`,
+      );
+    }
+    const [x, y] = position;
+    if (!Number.isFinite(x + y)) {
+      throw notFinite("the arc's position on this map");
+    }
+    return { x, y, lat, lng };
+  };
 
   // The viewBox holds every dot of the grid whole, up to a radius of 0.5. The
   // first column and the first row have their centres at 0, so it starts half
@@ -630,23 +839,24 @@ function createDottedMapWithoutCountries<TData>({
 
       pins.set(cellKey(point), point);
       indexOf.set(point, index);
+      addedPoints.add(point);
 
       return point;
     },
     getPin(pin) {
-      // `pin?.`: a call with no argument names `lat` too.
-      const lat = checkCoordinate('lat', pin?.lat, MAX_LATITUDE);
+      // `pin?.`: a call with no argument names `lat` too. Only Mercator has
+      // no value at the poles.
+      const lat = checkCoordinate('lat', pin?.lat, MAX_LAT);
       const lng = checkCoordinate('lng', pin?.lng, MAX_LONGITUDE);
-      const [googleX, googleY] = toMercator(lng, lat);
+      const position = project(lng, lat);
+      // A place the projection does not draw: the far side of the globe.
+      if (!position) return undefined;
       if (avoidOuterPins) {
         if (!land.some((polygon) => inside([lng, lat], polygon))) {
           return undefined;
         }
       }
-      let [rawX, rawY] = [
-        (width * (googleX - X_MIN)) / X_RANGE,
-        (height * (Y_MAX - googleY)) / Y_RANGE,
-      ];
+      let [rawX, rawY] = position;
       const y = Math.round(rawY / ystep);
       if (y % 2 === 0 && grid === 'diagonal') {
         rawX -= 0.5;
@@ -666,9 +876,23 @@ function createDottedMapWithoutCountries<TData>({
       if (!Number.isFinite(cellX + cellY)) {
         throw notFinite("the pin's position on this map");
       }
-      const [localLng, localLat] = fromMercator(cellX, cellY);
+      const [localLng, localLat] = plane
+        ? (plane.inverse(cellX, cellY) ?? [lng, lat])
+        : fromMercator(cellX, cellY);
 
       return { x: localx, y: localy, lat: localLat, lng: localLng };
+    },
+    addArc(arc) {
+      // `arc?.`: a call with no argument names `from.lat`, as `getPin` does.
+      const placed = {
+        from: arcEnd('from', arc?.from),
+        to: arcEnd('to', arc?.to),
+        data: arc.data,
+        svgOptions: arc.svgOptions,
+      };
+      if (arc.svgOptions) checkArcOptions(arc.svgOptions);
+      arcs.push(placed);
+      return placed;
     },
     getPoints() {
       // Dots are copied, so a caller who changes one changes no other map.
@@ -704,28 +928,25 @@ function createDottedMapWithoutCountries<TData>({
       // `svgOptions`, as a dot has none.
       const pinPoints = new Set<Dot | Point<TData>>(pins.values());
 
-      const getPoint = (point: Dot | Point<TData>) => {
-        const { x, y, svgOptions, label } = point;
-        const sanitizedX = sanitizeNumericValue(x);
-        const sanitizedY = sanitizeNumericValue(y);
+      // A pin is an element of its own, which may have its own colour and
+      // radius.
+      const getPin = (pin: Point<TData>) => {
+        const x = short(sanitizeNumericValue(pin.x));
+        const y = short(sanitizeNumericValue(pin.y));
         // A pin with no radius of its own is drawn at twice the map's, so
         // that it can be seen among the dots. A radius of 0 is its own: only
         // `undefined` takes the default.
-        const own = svgOptions && checkSvgOptions(svgOptions);
-        const pointRadius =
-          own?.radius ?? (pinPoints.has(point) ? 2 : 1) * mapRadius;
+        const own = pin.svgOptions && checkSvgOptions(pin.svgOptions);
+        const [r, side, tip] = sizesOf(own?.radius ?? 2 * mapRadius);
         // The group around the points holds the map's colour, so only a pin
         // that sets its own colour has a `fill`. A colour is never ''.
         let hooks = own?.color ? ` fill="${escapeAttribute(own.color)}"` : '';
         // A pin's hooks for the page's scripts, and its name. A dot has none:
         // its group has its country.
-        let pinName = '';
-        if (pinPoints.has(point)) {
-          hooks += ` data-index="${indexOf.get(point as Point<TData>)}"`;
-          pinName = checkText('label', label);
-          if (pinName) hooks += ` data-label="${pinName}"`;
-          if (interactive) hooks += ' tabindex="0" role="button"';
-        }
+        hooks += ` data-index="${indexOf.get(pin)}"`;
+        const pinName = checkText('label', pin.label);
+        if (pinName) hooks += ` data-label="${pinName}"`;
+        if (interactive) hooks += ' tabindex="0" role="button"';
         // A pin with a name has it in a `<title>` inside: the browser's
         // tooltip, and the name a screen reader reads.
         const close = (tag: string) =>
@@ -733,50 +954,74 @@ function createDottedMapWithoutCountries<TData>({
             ? `${hooks}><title>${pinName}</title></${tag}>`
             : `${hooks}/>`;
 
-        if (shape === 'circle') {
-          return `<circle cx="${short(sanitizedX)}" cy="${short(sanitizedY)}" r="${short(pointRadius)}"${close('circle')}`;
-        } else {
-          // The radius is the distance from the centre to the middle of a
-          // side, so the hexagon wraps the circle of the same radius: its
-          // left and right sides are `radius` away, and each side is
-          // 2 × radius / √3 long. On the diagonal grid, hexagons of radius 0.5
-          // tile edge to edge. 1.x put the corners 2 × radius from the centre.
-          const halfSide = pointRadius / Math.sqrt(3);
+        // A hexagon's corners from the upper right, clockwise.
+        return shape === 'circle'
+          ? `<circle cx="${x}" cy="${y}" r="${r}"${close('circle')}`
+          : `<polygon points="${[
+              [r, -side],
+              [r, side],
+              [0, tip],
+              [-r, side],
+              [-r, -side],
+              [0, -tip],
+            ]
+              .map(([dx, dy]) => [short(x + dx), short(y + dy)])
+              .join(' ')}"${close('polygon')}`;
+      };
 
-          const polyPoints = [
-            [sanitizedX + pointRadius, sanitizedY - halfSide],
-            [sanitizedX + pointRadius, sanitizedY + halfSide],
-            [sanitizedX, sanitizedY + 2 * halfSide],
-            [sanitizedX - pointRadius, sanitizedY + halfSide],
-            [sanitizedX - pointRadius, sanitizedY - halfSide],
-            [sanitizedX, sanitizedY - 2 * halfSide],
-          ];
-
-          return `<polygon points="${polyPoints
-            .map((point) => point.map(short).join(','))
-            .join(' ')}"${close('polygon')}`;
+      // The dots of a group are one `<path>`, with one subpath for each dot:
+      // a circle is two arcs from its left edge, and a hexagon five lines
+      // from its top corner, then a `z`. Each one ends where it started. The
+      // first one starts with `M`, and each one after it with `m`, by as much
+      // as its centre is from the one before: most of them are `m1 0`, the
+      // next dot in the row, so gzip writes thousands of dots in a few bytes.
+      // A dot's centre and sizes are the numbers of `short`, as they were
+      // when each dot was an element of its own.
+      const [dotR, dotSide, dotTip] = sizesOf(mapRadius);
+      const [startX, startY, outline] =
+        shape === 'circle'
+          ? [
+              -dotR,
+              0,
+              `a${pathNumbers(dotR, dotR, 0, 1, 0, 2 * dotR, 0, dotR, dotR, 0, 1, 0, -2 * dotR, 0)}`,
+            ]
+          : [
+              0,
+              -dotTip,
+              `l${pathNumbers(dotR, dotTip - dotSide)}v${pathNumbers(2 * dotSide)}l${pathNumbers(-dotR, dotTip - dotSide, -dotR, dotSide - dotTip)}v${pathNumbers(-2 * dotSide)}z`,
+            ];
+      const getPath = (dots: Dot[]) => {
+        let d = '';
+        // The centre before the first dot: the first move is to its start.
+        let [x0, y0] = [-startX, -startY];
+        for (const dot of dots) {
+          const [x, y] = [short(dot.x), short(dot.y)];
+          d += (d ? 'm' : 'M') + pathNumbers(x - x0, y - y0) + outline;
+          [x0, y0] = [x, y];
         }
+        return `<path d="${d}"/>`;
       };
 
       // The hooks for the page's CSS and scripts: the dots of each country in
       // a `<g data-country="…">` of their own, in the order of the country's
-      // first dot, then every pin in one `<g data-pin="">`. A group costs one
-      // element for each country, where an attribute would cost one for each
-      // dot. A map with no country data has its dots in one `<g>`. The pin
-      // group is written on a map with no pin too, so the markup has the
-      // same shape whatever pins the map has.
-      const groups = new Map<string | undefined, string>();
+      // first dot, then every pin in one `<g data-pin="">`. A map with no
+      // country data has its dots in one `<g>`. The pin group is written on
+      // a map with no pin too, so the markup has the same shape whatever pins
+      // the map has.
+      const groups = new Map<string | undefined, Dot[]>();
       let pinGroup = '';
       for (const point of mergePoints((dot) => dot)) {
         if (pinPoints.has(point)) {
-          pinGroup += getPoint(point);
+          pinGroup += getPin(point as Point<TData>);
         } else {
           const { country } = point as Dot;
-          groups.set(country, (groups.get(country) ?? '') + getPoint(point));
+          const dots = groups.get(country) ?? [];
+          dots.push(point as Dot);
+          groups.set(country, dots);
         }
       }
 
-      // Most of the SVG is its dots, thousands of them, so each is written
+      // Most of the SVG is its dots, thousands of them, so they are written
       // short: the map's colour once, on the one group that holds every
       // other group, and no white space between two elements. That group is
       // closed where the root is.
@@ -784,7 +1029,8 @@ function createDottedMapWithoutCountries<TData>({
       // A country's id is never '': `readCountries` refuses it. A colour of
       // `countryColors` is the group's `color`, and its `fill` is
       // `currentColor`: the group of the map's colour may have another fill.
-      // Page CSS that sets `color` or `fill` on the group still wins over both.
+      // Page CSS that sets `color` or `fill` on the group still wins over both,
+      // and the group's path takes its colour as each dot did.
       groups.forEach((dots, country) => {
         let hook = '';
         if (country) {
@@ -794,9 +1040,51 @@ function createDottedMapWithoutCountries<TData>({
             hook += ` fill="currentColor" color="${escapeAttribute(own)}"`;
           }
         }
-        drawn.push(`<g${hook}>${dots}</g>`);
+        drawn.push(`<g${hook}>${getPath(dots)}</g>`);
       });
       drawn.push(`<g data-pin="">${pinGroup}</g>`);
+      // Every arc in one `<g data-arc="">` after the pins, which holds the
+      // stroke of an arc that sets none: the map's colour, 0.3 wide. Only a
+      // map with an arc has the group, so a map with none is drawn as it was
+      // before arcs. Each arc is a quadratic curve: its control point is on
+      // the line square to the chord through its middle, twice the
+      // curvature times the chord's length from it, so that the middle of
+      // the curve is the curvature times that length from the chord, toward
+      // the top of the map for a positive curvature (to the right for a
+      // chord straight up or down). `pathLength="1"` makes the whole curve 1
+      // long to CSS: a `stroke-dasharray` and `stroke-dashoffset` animate its
+      // drawing with no script.
+      if (arcs.length > 0) {
+        let arcGroup = '';
+        for (const { from, to, svgOptions } of arcs) {
+          const own = svgOptions && checkArcOptions(svgOptions);
+          const [x1, y1, x2, y2] = [from.x, from.y, to.x, to.y].map(
+            sanitizeNumericValue,
+          );
+          const curvature = own?.curvature ?? 0.2;
+          const bow =
+            x2 < x1 || (x2 === x1 && y2 < y1) ? -2 * curvature : 2 * curvature;
+          const d = [
+            x1,
+            y1,
+            (x1 + x2) / 2 + bow * (y2 - y1),
+            (y1 + y2) / 2 - bow * (x2 - x1),
+            x2,
+            y2,
+          ].map(short);
+          const stroke = own?.color
+            ? ` stroke="${escapeAttribute(own.color)}"`
+            : '';
+          const strokeWidth =
+            own?.width === undefined
+              ? ''
+              : ` stroke-width="${short(own.width)}"`;
+          arcGroup += `<path d="M${d[0]} ${d[1]}Q${d[2]} ${d[3]} ${d[4]} ${d[5]}" pathLength="1"${stroke}${strokeWidth}/>`;
+        }
+        drawn.push(
+          `<g data-arc="" fill="none" stroke="${escapeAttribute(mapColor)}" stroke-width="0.3" stroke-linecap="round">${arcGroup}</g>`,
+        );
+      }
       // The background is part of the drawing: a rectangle over the whole
       // viewBox, from its origin, under the dots, and none for `transparent`,
       // the default. A `style` attribute on the root is refused by a
@@ -861,6 +1149,7 @@ export class DottedMap<TData = unknown> implements DottedMapInstance<TData> {
     // did: `const { getSVG } = map`, `places.map(map.addPin)`.
     this.addPin = this.addPin.bind(this);
     this.getPin = this.getPin.bind(this);
+    this.addArc = this.addArc.bind(this);
     this.getPoints = this.getPoints.bind(this);
     this.getSVG = this.getSVG.bind(this);
     this.image = own.image;
@@ -872,6 +1161,10 @@ export class DottedMap<TData = unknown> implements DottedMapInstance<TData> {
 
   getPin(pin: Pin<TData>): Point<TData> | undefined {
     return closuresOf(this).getPin(pin);
+  }
+
+  addArc(arc: Arc<TData>): PlacedArc<TData> {
+    return closuresOf(this).addArc(arc);
   }
 
   getPoints(): (GridDot | Point<TData>)[] {

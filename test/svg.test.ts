@@ -1,9 +1,11 @@
 // What getSVG writes today (the 1.x output), option by option and combined.
 // 2.0 changes this output, so every element is compared in full.
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import DottedMap from '../src/with-countries.js';
 import type { Settings } from '../src/with-countries.js';
 import type { SvgSettings } from '../src/without-countries.js';
+import { expandDotPaths } from './dot-paths.js';
 
 // Maps with the same settings share one cached grid, and a pin is written into
 // it (setkernel/dotted-map-next#42). So the tests that add a pin use settings
@@ -45,23 +47,29 @@ const own = (fill?: string, index?: number) =>
 const circle: Draw = (x, y, r, fill, index) =>
   `<circle cx="${short(x)}" cy="${short(y)}" r="${short(r)}"${own(fill, index)}/>`;
 
+// The centre, the radius, half a side and the distance from the centre to the
+// top corner are each rounded, then the corners are found from them: so every
+// hexagon of one size is the same shape (setkernel/dotted-world-map#183).
 const hexagon: Draw = (x, y, r, fill, index) => {
   const h = r / Math.sqrt(3);
+  const [cx, cy, R, side, tip] = [x, y, r, h, 2 * h].map(short);
   const corners = [
-    [x + r, y - h],
-    [x + r, y + h],
-    [x, y + 2 * h],
-    [x - r, y + h],
-    [x - r, y - h],
-    [x, y - 2 * h],
+    [cx + R, cy - side],
+    [cx + R, cy + side],
+    [cx, cy + tip],
+    [cx - R, cy + side],
+    [cx - R, cy - side],
+    [cx, cy - tip],
   ];
   return `<polygon points="${corners
     .map((corner) => corner.map(short))
     .join(' ')}"${own(fill, index)}/>`;
 };
 
+// The dots and the pins as elements, one for each: the path of each group's
+// dots is read back into one element per dot (setkernel/dotted-world-map#183).
 const elements = (svg: string) =>
-  svg.match(/<(circle|polygon) [^>]*\/>/g) ?? [];
+  expandDotPaths(svg).match(/<(circle|polygon) [^>]*\/>/g) ?? [];
 
 // The elements of `svg`, a drawing of `map`, in the order of getPoints(). On
 // a map of more than one country the SVG has the dots of each country
@@ -86,7 +94,7 @@ describe('getSVG', () => {
     const svg = map.getSVG({ color: '#000' });
     expect(map.image).toMatchObject({ width: 6, height: 5 });
     expect(svg).toMatch(
-      /^<svg viewBox="-0\.5 -0\.5 6 5" xmlns="http:\/\/www\.w3\.org\/2000\/svg" aria-hidden="true"><g fill="#000"><g data-country="ESP"><circle /,
+      /^<svg viewBox="-0\.5 -0\.5 6 5" xmlns="http:\/\/www\.w3\.org\/2000\/svg" aria-hidden="true"><g fill="#000"><g data-country="ESP"><path d="M/,
     );
     expect(svg).toMatch(/"\/><\/g><g data-pin=""><\/g><\/g><\/svg>$/);
     expect(elements(svg)).toEqual(
@@ -233,7 +241,7 @@ describe('getSVG', () => {
     (color) => {
       const map = spain();
       const dots = map.getPoints().map(({ x, y }) => circle(x, y, 0.3));
-      expect(map.getSVG({ color })).toContain(
+      expect(expandDotPaths(map.getSVG({ color }))).toContain(
         `${group(color)}${spanish(dots)}`,
       );
       const svg = map.getSVG({ color: '#000', backgroundColor: color });
@@ -327,7 +335,8 @@ describe('getSVG', () => {
           const svg = map.getSVG({ shape, color: '#000', backgroundColor });
           expect(svg).not.toContain('style=');
 
-          const children = svg.match(/<(?!\/?svg)[^>]*>/g) ?? [];
+          const children =
+            expandDotPaths(svg).match(/<(?!\/?svg)[^>]*>/g) ?? [];
           expect(children[0]).toBe(background(backgroundColor));
           // The pin is drawn last, in the pin group.
           const drawn = elements(svg);
@@ -359,7 +368,11 @@ describe('getSVG', () => {
           expect(svg).not.toContain('style=');
           expect(svg).not.toContain('<rect');
           const drawn = elements(svg);
-          expect(svg.match(/<(?!\/?svg)[^>]*>/g)!.join('')).toBe(
+          expect(
+            expandDotPaths(svg)
+              .match(/<(?!\/?svg)[^>]*>/g)!
+              .join(''),
+          ).toBe(
             `${group('currentColor')}${spanish(drawn.slice(0, -1))}${pinGroup(drawn.slice(-1))}</g>`,
           );
         }
@@ -452,7 +465,7 @@ describe('the groups of the countries and of the pins', () => {
 
     const svg = map.getSVG();
     expect(svg).toMatch(
-      /^<svg [^>]*><g fill="currentColor">(<g data-country="[A-Z]{3}">(<circle [^>]*\/>)+<\/g>){2}<g data-pin="">/,
+      /^<svg [^>]*><g fill="currentColor">(<g data-country="[A-Z]{3}"><path d="M[^"]*"\/><\/g>){2}<g data-pin="">/,
     );
     // In the order of getPoints(): Berlin's row is above the row of Paris.
     // Each has the index of its addPin() call.
@@ -486,7 +499,7 @@ describe('title and description', () => {
       '<title>Offices</title>',
       '<desc>Our 4 offices</desc>',
     ]);
-    expect(svg).toMatch(/<\/desc><rect [^>]*\/><g [^>]*><g [^>]*><circle /);
+    expect(svg).toMatch(/<\/desc><rect [^>]*\/><g [^>]*><g [^>]*><path /);
     expect(svg).not.toContain('aria-hidden');
   });
 
@@ -755,7 +768,9 @@ describe('known bugs', () => {
     (_call, draw) => {
       const map = spain();
       const dots = map.getPoints().map(({ x, y }) => circle(x, y, 0.3));
-      expect(draw(map)).toContain(`${group('currentColor')}${spanish(dots)}`);
+      expect(expandDotPaths(draw(map))).toContain(
+        `${group('currentColor')}${spanish(dots)}`,
+      );
     },
   );
 
@@ -1038,7 +1053,7 @@ describe.each([
       '</g>',
     ]);
     const shapes = elements(svg);
-    expect(svg).toContain(
+    expect(expandDotPaths(svg)).toContain(
       `<g fill="#423B38">${spanish(shapes.slice(0, -2))}${pinGroup(shapes.slice(-2))}</g></svg>`,
     );
     expect(elements(svg)).toHaveLength(points.length);
@@ -1078,5 +1093,51 @@ describe.each([
 
   it('has no white space between two elements', () => {
     expect(drawn().svg).not.toMatch(/>\s|\s</);
+  });
+});
+
+// The dots of each country are one `<path>`, and each dot after the first
+// moves from the one before (setkernel/dotted-world-map#183): one wrong move
+// would shift every dot after it. So the whole world is read back, dot by dot.
+describe.each(['vertical', 'diagonal'] as const)(
+  'the paths of the world on the %s grid',
+  (grid) => {
+    it.each([
+      ['circle', circle],
+      ['hexagon', hexagon],
+    ] as const)(
+      'draw each dot once, as a %s where getPoints() has it, in one path for each country',
+      (shape, draw) => {
+        const map = new DottedMap({ height: 60, grid });
+        const svg = map.getSVG({ shape });
+        const groups = svg.match(/<g data-country=.*?<\/g>/g) ?? [];
+        expect(groups.length).toBeGreaterThan(100);
+        for (const group of groups) {
+          expect(group).toMatch(
+            /^<g data-country="[\w-]+"><path d="M[^"]*"\/><\/g>$/,
+          );
+        }
+        expect(elements(svg).sort()).toEqual(
+          map
+            .getPoints()
+            .map(({ x, y }) => draw(x, y, 0.3))
+            .sort(),
+        );
+      },
+    );
+  },
+);
+
+// The size the paths are for (setkernel/dotted-world-map#183). With an element
+// for each dot these were 10,350, 49,965 and 4,902 B, and dotted-map 3.1.0
+// writes them in 6,603, 43,918 and 3,904 B (docs/numbers.md).
+describe('the SVG at height 60, gzipped', () => {
+  it.each<[string, number, Settings, SvgSettings]>([
+    ['the world in circles', 4000, { height: 60 }, {}],
+    ['the world in hexagons', 4000, { height: 60 }, { shape: 'hexagon' }],
+    ['France in circles', 1000, { height: 60, countries: ['FRA'] }, {}],
+  ])('of %s is under %d B', (_name, limit, settings, svgSettings) => {
+    const svg = new DottedMap(settings).getSVG(svgSettings);
+    expect(gzipSync(svg).length).toBeLessThan(limit);
   });
 });
