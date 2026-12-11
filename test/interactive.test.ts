@@ -114,12 +114,15 @@ const seen = (mock: ReturnType<typeof vi.fn>) =>
 describe('interactive', () => {
   it('calls onHover once for each pin or country the pointer moves onto, and with null when it leaves', () => {
     const { svg, pin, dotsOf, onHover } = setup();
-    const [first, second] = dotsOf('FRA');
-    fire('pointerover', first);
-    // From one dot of France to another: still France.
-    fire('pointerout', first, { relatedTarget: second });
-    fire('pointerover', second);
-    fire('pointerout', second, { relatedTarget: pin(0) });
+    // The dots of a country are one path, inside the country's group.
+    const [dots] = dotsOf('FRA');
+    const france = dots.parent!;
+    fire('pointerover', dots);
+    // From the dots onto the group around them (as with page CSS such as
+    // `pointer-events: bounding-box`): still France.
+    fire('pointerout', dots, { relatedTarget: france });
+    fire('pointerover', france);
+    fire('pointerout', france, { relatedTarget: pin(0) });
     fire('pointerover', pin(0));
     // Off the pin, onto the space between the dots.
     fire('pointerout', pin(0), { relatedTarget: svg });
