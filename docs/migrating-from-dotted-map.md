@@ -15,7 +15,7 @@ npm uninstall dotted-map
 npm install dotted-world-map
 ```
 
-2.0 needs Node.js 22.12 or later (`dotted-map` 3.x: 18). Change the imports:
+2.0 needs Node.js 26 or later (`dotted-map` 3.x: 18). Change the imports:
 
 | `dotted-map` 3.x | 2.0 |
 | --- | --- |

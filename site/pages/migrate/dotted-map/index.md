@@ -5,7 +5,7 @@ description: dotted-world-map as a dotted-map alternative: change the import, th
 answer: Change the import from `dotted-map` to `dotted-world-map`: `new DottedMap()`, `addPin()`, `getPoints()`, `getSVG()` and `getMapJSON()` keep their names and their options. Then check the defaults: `grid`, `radius` and `color` have new ones, a hexagon's `radius` is measured in another way, and there is no `projection` option, because this library draws Web Mercator only.
 related: migrate/aceternity, migrate/svg-dotted-map, compare
 -->
-Run `npm uninstall dotted-map`, then `npm install dotted-world-map`. On a server it needs Node.js 22.12 or later, where dotted-map 3.x needs Node.js 18.
+Run `npm uninstall dotted-map`, then `npm install dotted-world-map`. On a server it needs Node.js 26 or later, where dotted-map 3.x needs Node.js 18.
 
 ## The import change
 

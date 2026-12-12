@@ -130,7 +130,7 @@
   },
   "homepage": "https://dotted-world-map.com",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=26 <27"
   },
   "files": [
     "index.js",
