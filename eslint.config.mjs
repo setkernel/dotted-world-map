@@ -8,6 +8,7 @@ export default defineConfig(
     ignores: [
       'index.*',
       'without-countries.*',
+      'interactive.*',
       'svg-dotted-map.*',
       'svg-dotted-map-countries.*',
       'globe.*',
@@ -67,5 +68,11 @@ export default defineConfig(
         { varsIgnorePattern: '^svg$' },
       ],
     },
+  },
+  {
+    // The scripts of the guide pages: scripts/build-site.mjs runs them in
+    // the page.
+    files: ['site/pages/**/*.js'],
+    languageOptions: { globals: { document: 'readonly' } },
   },
 );

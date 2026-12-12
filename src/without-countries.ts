@@ -45,6 +45,14 @@ export interface Pin<TData = unknown> {
   lng: number;
   data?: TData;
   svgOptions?: SvgOptions;
+  /**
+   * The pin's name. `getSVG` writes it as the pin's `data-label` and as a
+   * `<title>` inside it, which the browser shows as a tooltip and a screen
+   * reader reads as the pin's name. Cleaned and escaped as `title` is, and
+   * left out when it is empty or only white space. `addPin` throws a
+   * `TypeError` when it is not a string.
+   */
+  label?: string;
 }
 
 /** The look of one arc: each option left out takes the arc group's. */
@@ -129,6 +137,15 @@ export interface SvgSettings {
    * `countries.geo.json`. A country with no dots on the map draws nothing.
    */
   countryColors?: Readonly<Record<string, string>>;
+  /**
+   * Pins a keyboard can reach: each pin gets `tabindex="0"` and
+   * `role="button"`, for the `dotted-world-map/interactive` entry, which
+   * calls `onClick` on Enter. The root then has `role="group"`, and the
+   * `aria-label` of a `title`, in place of `role="img"` or
+   * `aria-hidden="true"`: a screen reader reads nothing inside either. Give
+   * each pin a `label`: it is the button's name. Default: false.
+   */
+  interactive?: boolean;
 }
 
 /**
@@ -142,6 +159,8 @@ export interface Point<TData = unknown> {
   lng: number;
   data?: TData;
   svgOptions?: SvgOptions;
+  /** The pin's `label`, as `addPin` was given it. */
+  label?: string;
 }
 
 /**
@@ -156,6 +175,7 @@ export interface GridDot {
   lng?: undefined;
   data?: undefined;
   svgOptions?: undefined;
+  label?: undefined;
 }
 
 /** Land outline used by `avoidOuterPins`, as produced by `getMapJSON`. */
@@ -274,7 +294,7 @@ export interface DottedMapInstance<TData = unknown> {
   /**
    * Every point of the map: each dot of the grid, as `{ x, y }`, or the pin
    * on its cell, then the pins on cells that have no dot. Only a pin has
-   * `lat`, `lng`, `data` and `svgOptions`.
+   * `lat`, `lng`, `data`, `svgOptions` and `label`.
    */
   getPoints(): (GridDot | Point<TData>)[];
   /**
@@ -285,8 +305,11 @@ export interface DottedMapInstance<TData = unknown> {
    * or a `RangeError` that names the option when a `shape`, `color`,
    * `backgroundColor` or `radius`, a colour of `countryColors`, or a point's
    * or an arc's `svgOptions`, cannot be drawn, a `TypeError` when a `title`, a
-   * `description` or a `className` is not a string, and one when
-   * `countryColors` is not an object.
+   * `description`, a `className` or a pin's `label` is not a string, one
+   * when `countryColors` is not an object, and one when `interactive` is
+   * not a boolean. Each pin has a `data-index`: the number of `addPin()`
+   * calls on the map before the one that added it, those that stored no pin
+   * included, so a pin added from a list has its index in that list.
    */
   getSVG(settings?: SvgSettings): string;
   image: Image;
@@ -758,6 +781,11 @@ function createDottedMapWithoutCountries<TData>({
   // This map's own pins, by cell, and its own arcs, in the order they were
   // added.
   const pins = new Map<string, Point<TData>>();
+  // The `data-index` of each pin: the number of `addPin` calls before the
+  // one that added it, those that stored nothing included, so that it is the
+  // pin's index in a list that is added in a loop.
+  const indexOf = new WeakMap<Point<TData>, number>();
+  let added = 0;
   const arcs: PlacedArc<TData>[] = [];
   // Every point this map's `addPin` returned. An arc that ends on one ends on
   // its pin's cell: on an edge cell past 180° of longitude or past the
@@ -857,11 +885,19 @@ function createDottedMapWithoutCountries<TData>({
     addPin(pin) {
       const placed = mapInstance.getPin(pin);
       if (pin.svgOptions) checkSvgOptions(pin.svgOptions);
+      checkText('label', pin.label);
+      const index = added++;
       // Nothing is stored for a pin that has no position.
       if (placed === undefined) return undefined;
-      const point = { ...placed, data: pin.data, svgOptions: pin.svgOptions };
+      const point: Point<TData> = {
+        ...placed,
+        data: pin.data,
+        svgOptions: pin.svgOptions,
+      };
+      if (pin.label !== undefined) point.label = pin.label;
 
       pins.set(cellKey(point), point);
+      indexOf.set(point, index);
       addedPoints.add(point);
 
       return point;
@@ -931,6 +967,7 @@ function createDottedMapWithoutCountries<TData>({
       description,
       className,
       countryColors,
+      interactive = false,
     } = {}) {
       if (shape !== 'circle' && shape !== 'hexagon') {
         throw refused('shape', "'circle' or 'hexagon'", shape);
@@ -942,6 +979,9 @@ function createDottedMapWithoutCountries<TData>({
       const name = checkText('title', title);
       const about = checkText('description', description);
       const classes = checkText('className', className);
+      if (typeof interactive !== 'boolean') {
+        throw refused('interactive', 'a boolean', interactive, TypeError);
+      }
 
       // The pins are told from the dots by identity: a pin may have no
       // `svgOptions`, as a dot has none.
@@ -959,11 +999,23 @@ function createDottedMapWithoutCountries<TData>({
         const [r, side, tip] = sizesOf(own?.radius ?? 2 * mapRadius);
         // The group around the points holds the map's colour, so only a pin
         // that sets its own colour has a `fill`. A colour is never ''.
-        const fill = own?.color ? ` fill="${escapeAttribute(own.color)}"` : '';
+        let hooks = own?.color ? ` fill="${escapeAttribute(own.color)}"` : '';
+        // A pin's hooks for the page's scripts, and its name. A dot has none:
+        // its group has its country.
+        hooks += ` data-index="${indexOf.get(pin)}"`;
+        const pinName = checkText('label', pin.label);
+        if (pinName) hooks += ` data-label="${pinName}"`;
+        if (interactive) hooks += ' tabindex="0" role="button"';
+        // A pin with a name has it in a `<title>` inside: the browser's
+        // tooltip, and the name a screen reader reads.
+        const close = (tag: string) =>
+          pinName
+            ? `${hooks}><title>${pinName}</title></${tag}>`
+            : `${hooks}/>`;
 
         // A hexagon's corners from the upper right, clockwise.
         return shape === 'circle'
-          ? `<circle cx="${x}" cy="${y}" r="${r}"${fill}/>`
+          ? `<circle cx="${x}" cy="${y}" r="${r}"${close('circle')}`
           : `<polygon points="${[
               [r, -side],
               [r, side],
@@ -973,7 +1025,7 @@ function createDottedMapWithoutCountries<TData>({
               [0, -tip],
             ]
               .map(([dx, dy]) => [short(x + dx), short(y + dy)])
-              .join(' ')}"${fill}/>`;
+              .join(' ')}"${close('polygon')}`;
       };
 
       // The dots of a group are one `<path>`, with one subpath for each dot:
@@ -1105,12 +1157,15 @@ function createDottedMapWithoutCountries<TData>({
 
       // A map with a name is one image to a screen reader: the name, then the
       // description, and none of the dots. A map with no name is decoration,
-      // and hidden: its thousands of unnamed shapes are not read out.
-      let accessibility = 'aria-hidden="true"';
+      // and hidden: its thousands of unnamed shapes are not read out. An
+      // interactive map is a group, named by its title when it has one: a
+      // screen reader reads nothing inside an image or a hidden element, and
+      // its pins are buttons. It skips the dots, which have no name.
+      let accessibility = interactive ? 'role="group"' : 'aria-hidden="true"';
       if (name) {
         if (about) drawn.unshift(`<desc>${about}</desc>`);
         drawn.unshift(`<title>${name}</title>`);
-        accessibility = `role="img" aria-label="${name}"`;
+        accessibility = `role="${interactive ? 'group' : 'img'}" aria-label="${name}"`;
       }
 
       // The root is the one element with a `class`: the caller's, when there

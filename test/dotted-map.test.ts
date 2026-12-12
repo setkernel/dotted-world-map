@@ -119,8 +119,8 @@ describe("dotted-map 3.1.0's README, with only the import changed", () => {
     // A dot of radius 0.22, drawn as two arcs in its country's path.
     expect(svg).toMatch(/a\.22\.22 0 1 0 \.44 0/);
     expect(svg).toContain('fill="#020300"');
-    expect(svg).toMatch(/<circle [^>]*r="0.4" fill="#d6ff79"\/>/);
-    expect(svg).toMatch(/<circle [^>]*r="0.4" fill="#fffcf2"\/>/);
+    expect(svg).toMatch(/<circle [^>]*r="0.4" fill="#d6ff79" data-index="\d+"\/>/);
+    expect(svg).toMatch(/<circle [^>]*r="0.4" fill="#fffcf2" data-index="\d+"\/>/);
   });
 
   it('runs Precomputing the map: logs the JSON of the map', () => {
@@ -145,7 +145,7 @@ describe("dotted-map 3.1.0's README, with only the import changed", () => {
     const svg = decodeURIComponent(img.props.src.slice(prefix.length));
     isSVG(svg);
     expect(svg).toContain('<g fill="#423B38">');
-    expect(svg).toMatch(/<circle [^>]*r="0.4" fill="#d6ff79"\/>/);
+    expect(svg).toMatch(/<circle [^>]*r="0.4" fill="#d6ff79" data-index="\d+"\/>/);
   });
 
   // The projection examples have no import of their own: they use the
@@ -275,7 +275,9 @@ describe('where 2.0 differs from dotted-map 3.1.0 by design', () => {
   it("Pin size: a pin has twice the map's radius", () => {
     const pinned = new DottedMap({ height: 60 });
     pinned.addPin({ lat: 48.8534, lng: 2.3488 });
-    expect(pinned.getSVG()).toMatch(/<g data-pin=""><circle [^>]* r="0.6"\/>/);
+    expect(pinned.getSVG()).toMatch(
+      /<g data-pin=""><circle [^>]* r="0.6" data-index="0"\/>/,
+    );
   });
 
   it('World crop: longitude -179 to 179, 126 units wide at height 60', () => {

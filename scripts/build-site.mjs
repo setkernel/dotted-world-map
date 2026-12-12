@@ -88,15 +88,21 @@ cpSync(SITE, OUT, {
 // The playground (app.js) runs the built ESM entries, the main one and the
 // globe, which import packages by name, so the page gets an import map to
 // copies of them in lib/. Its WebGL globe mode (globe.js) and the WebGL globe
-// guide run the webgl entry, which imports nothing.
+// guide run the webgl entry, which imports nothing. The interactive entry is
+// there too, for the playground and the guide pages.
 const IMPORTS = {
   'dotted-world-map': './lib/dotted-world-map.js',
+  'dotted-world-map/interactive': './lib/interactive.js',
   'dotted-world-map/globe': './lib/dotted-world-map-globe.js',
   'dotted-world-map/webgl': './lib/dotted-world-map-webgl.js',
 };
 cpSync(
   new URL('../index.mjs', import.meta.url),
   new URL('lib/dotted-world-map.js', OUT),
+);
+cpSync(
+  new URL('../interactive.mjs', import.meta.url),
+  new URL('lib/interactive.js', OUT),
 );
 cpSync(
   new URL('../globe.mjs', import.meta.url),
@@ -251,6 +257,7 @@ const GUIDES = [
   'vue',
   'svelte',
   'astro',
+  'tooltips',
   'webgl-globe',
   'compare',
   'migrate/dotted-map',
@@ -318,9 +325,11 @@ writeFileSync(new URL('index.html', OUT), page);
 // the code draws. A .mjs file runs whole. In a component, which Node cannot
 // run, only the lines between `// <run>` and `// </run>` run: the code that
 // draws the map. The marker lines are not shown. A .css file is shown and is
-// a style of the page, so it styles the map too. The examples of a page run
-// in order, in one folder, which is the current folder while they run: a
-// file that one writes is there for the next.
+// a style of the page, so it styles the map too. A .js file is for the
+// browser: <!--script:…--> shows it and runs it in the page as a module,
+// after an import map that gives it the package's interactive entry. The
+// examples of a page run in order, in one folder, which is the current folder
+// while they run: a file that one writes is there for the next.
 const RUN = new URL('.examples/', OUT);
 const MARKER = /^[ \t]*\/\/ <\/?run>\n/gm;
 const NUMBERS = readFileSync(
@@ -425,6 +434,7 @@ const writePage = (path, values) => {
 for (const guide of guides) {
   const where = `site/pages/${guide.slug}/`;
   const styles = [];
+  let importMapped = false;
   // The body as Markdown, for llms-full.txt: kept when the page is Markdown.
   const text = [];
   const examples = (files, change = (source) => source) =>
@@ -496,12 +506,14 @@ for (const guide of guides) {
       });
     }
     const runnable = list.filter((e) => e.code !== undefined);
-    if (kind !== 'code' && !runnable.length) {
+    // A `code` or `script` block draws no map at build time.
+    const draws = kind !== 'code' && kind !== 'script';
+    if (draws && !runnable.length) {
       throw new Error(`${where}: nothing in ${files} runs to draw the map`);
     }
     let svg;
     for (const example of runnable) {
-      const last = kind !== 'code' && example === runnable.at(-1);
+      const last = draws && example === runnable.at(-1);
       const module = await run(example, last);
       if (!last) continue;
       svg = module.svg;
@@ -525,6 +537,23 @@ for (const guide of guides) {
     }
     text.push(...list.map(fenced));
     const code = list.map(figure).join('\n');
+    if (kind === 'script') {
+      const scripts = list.filter((e) => e.file.endsWith('.js'));
+      if (!scripts.length) throw new Error(`${where}: no .js in ${files}`);
+      // The page's one import map, before its first module script.
+      const map = importMapped
+        ? ''
+        : `<script type="importmap">${JSON.stringify({ imports: { 'dotted-world-map/interactive': '/lib/interactive.js' } })}</script>\n`;
+      importMapped = true;
+      return `${code}\n${map}${scripts
+        .map(({ file, source }) => {
+          if (/<\/script/i.test(source)) {
+            throw new Error(`${where}${file} holds </script`);
+          }
+          return `<script type="module">\n${source}</script>`;
+        })
+        .join('\n')}`;
+    }
     if (!svg) return code;
     const names = runnable.map((e) => `<code>${escape(e.file)}</code>`);
     const how =
@@ -558,7 +587,7 @@ for (const guide of guides) {
       const numbers = NUMBERS_OF[name](arg);
       text.push(numbers);
       body += markdown(numbers);
-    } else if (['example', 'code', 'migrate'].includes(name)) {
+    } else if (['example', 'code', 'migrate', 'script'].includes(name)) {
       body += await show(name, arg);
     } else {
       throw new Error(`${guide.file}: unknown ${marker}`);

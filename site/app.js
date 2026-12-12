@@ -6,6 +6,7 @@
    location, history, window, setTimeout, clearTimeout, URL, URLSearchParams, Blob, RadioNodeList,
    MutationObserver */
 import { DottedMap } from 'dotted-world-map';
+import { interactive } from 'dotted-world-map/interactive';
 
 // The presets, as the fields they change: each is a starting point that looks
 // finished, for one use, which its button names in index.html.
@@ -69,6 +70,7 @@ const code = document.getElementById('code');
 const copied = document.getElementById('copied');
 const region = [...form.querySelectorAll('[name^="region."]')];
 const centre = [...form.querySelectorAll('[name^="center."]')];
+const tip = document.getElementById('tip');
 
 // The mode, map or globe: the form's "Draw" field. A field belongs to it
 // unless it, or a part of the form around it, is marked with the other one;
@@ -80,6 +82,21 @@ const inMode = (el) => {
   const owner = el.closest('[data-draw]');
   return !owner || owner.dataset.draw === mode();
 };
+
+// The tooltip of the preview's pins and countries. The listener is on the
+// preview, so it keeps working each time the map is drawn again inside it.
+// A turning globe is drawn again on each frame, so it has no tooltip.
+interactive(preview, {
+  onHover(target) {
+    tip.hidden = !target || mode() !== 'map';
+    if (tip.hidden) return;
+    tip.textContent = target.label ?? target.country ?? `pin ${target.index}`;
+    const box = target.element.getBoundingClientRect();
+    const origin = tip.offsetParent.getBoundingClientRect();
+    tip.style.left = `${box.left + box.width / 2 - origin.left}px`;
+    tip.style.top = `${box.top - origin.top}px`;
+  },
+});
 
 // The fields whose text is not the option's value as it is. The text comes
 // trimmed, so splitting on line breaks leaves no empty line.
@@ -96,7 +113,7 @@ const PARSE = {
     text.split(/\s*\n\s*/).map((line) => {
       const [lat, lng, ...name] = line.split(',');
       const pin = { lat: parseFloat(lat), lng: parseFloat(lng) };
-      if (name.length) pin.data = { name: name.join(',').trim() };
+      if (name.length) pin.label = name.join(',').trim();
       return pin;
     }),
   arcs: (text) =>
@@ -351,6 +368,8 @@ const draw = () => {
     form.elements[output].value = form.elements[field].value;
   }
   copied.textContent = '';
+  // The element under the tooltip is drawn again, or the globe is shown.
+  tip.hidden = true;
   const options = read();
   form.elements['svgOptions.radius'].placeholder =
     2 * (options.svg.radius ?? 0.3);

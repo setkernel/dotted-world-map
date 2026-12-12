@@ -366,6 +366,8 @@ describe('The size and the polygons of a precomputed map', () => {
     const full = new DottedMap(settings);
     expect(light.addPin(paris)).toEqual(full.addPin(paris));
     expect(light.addPin(paris)).not.toBeUndefined();
+    // The same calls on both maps, so their pins have the same data-index.
+    full.addPin(paris);
     expect(light.addPin(atSea)).toBeUndefined();
     expect(light.getSVG()).toBe(full.getSVG());
   });

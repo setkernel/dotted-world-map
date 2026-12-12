@@ -110,8 +110,12 @@ describe.each(CASES)('Arcs on %s, %s grid', (_name, _grid, settings) => {
     expect(arc.to.y).toBeCloseTo(lisbon.y, 9);
     const svg = map.getSVG();
     const [x1, y1, , , x2, y2] = paths(svg)[0].numbers;
-    expect(svg).toContain(`<circle cx="${x1}" cy="${y1}" r="0.6"/>`);
-    expect(svg).toContain(`<circle cx="${x2}" cy="${y2}" r="0.6"/>`);
+    expect(svg).toContain(
+      `<circle cx="${x1}" cy="${y1}" r="0.6" data-index="0"/>`,
+    );
+    expect(svg).toContain(
+      `<circle cx="${x2}" cy="${y2}" r="0.6" data-index="1"/>`,
+    );
   });
 
   it('are the same on the precomputed map of getMapJSON', () => {
@@ -245,7 +249,9 @@ describe('Arcs from the point of a pin on the edge of the map', () => {
       expect(away.from).toEqual({ x, y, lat, lng });
       expect(back.to).toEqual({ x, y, lat, lng });
       const svg = map.getSVG();
-      expect(svg).toContain(`<circle cx="${short(x)}" cy="${short(y)}" r="0.6"/>`);
+      expect(svg).toContain(
+        `<circle cx="${short(x)}" cy="${short(y)}" r="0.6" data-index="0"/>`,
+      );
       const [first, second] = paths(svg);
       expect(first.numbers.slice(0, 2)).toEqual([short(x), short(y)]);
       expect(second.numbers.slice(4)).toEqual([short(x), short(y)]);

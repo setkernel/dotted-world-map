@@ -1,10 +1,11 @@
 // Packs the library, installs the tarball in a temporary project and checks
 // that `import` and `require` work for every entry point, that the two
 // DottedMap entries give the class by name and by default, that the two
-// svg-dotted-map entries give `createMap`, that the globe entry draws a globe,
-// that the webgl entry gives `createGlobe` by name and by default and draws
-// its SVG globe in Node, and that the published types resolve for ESM, CJS
-// and bundler consumers. Any failure exits non-zero.
+// svg-dotted-map entries give `createMap`, that the `interactive` entry gives
+// its function, that the globe entry draws a globe, that the webgl entry gives
+// `createGlobe` by name and by default and draws its SVG globe in Node, and
+// that the published types resolve for ESM, CJS and bundler consumers. Any
+// failure exits non-zero.
 // Usage: npm run smoke (builds, then packs)
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -60,6 +61,8 @@ const light = new DottedMapWithoutCountries({ map: JSON.parse(getMapJSON({ heigh
 if (!svg.startsWith('<svg') || light.getSVG({ shape: 'hexagon' }) !== svg) throw new Error('ESM output mismatch');
 if (Named !== DottedMap || NamedWithoutCountries !== DottedMapWithoutCountries) throw new Error('ESM: a named DottedMap is not the default export');
 if (!(map instanceof Named) || !(light instanceof NamedWithoutCountries)) throw new Error('ESM: a map is not an instance of its class');
+const { default: interactive, interactive: namedInteractive } = await import('dotted-world-map/interactive');
+if (typeof interactive !== 'function' || namedInteractive !== interactive) throw new Error('ESM: the interactive entry has no function');
 console.log('ESM ok:', typeof DottedMap, typeof getMapJSON, typeof DottedMapWithoutCountries, map.getPoints().length, 'points');
 const { createMap } = await import('dotted-world-map/svg-dotted-map');
 const { createMap: createMapWithCountries } = await import('dotted-world-map/svg-dotted-map/countries');
@@ -89,6 +92,8 @@ const light = new DottedMapWithoutCountries({ map: JSON.parse(getMapJSON({ heigh
 if (!svg.startsWith('<svg') || light.getSVG({ shape: 'hexagon' }) !== svg) throw new Error('CJS output mismatch');
 if (require('dotted-world-map').default !== DottedMap || require('dotted-world-map/without-countries').default !== DottedMapWithoutCountries) throw new Error('CJS: a named DottedMap is not the default export');
 if (!(map instanceof DottedMap) || !(light instanceof DottedMapWithoutCountries)) throw new Error('CJS: a map is not an instance of its class');
+const interactive = require('dotted-world-map/interactive');
+if (typeof interactive.interactive !== 'function' || interactive.default !== interactive.interactive) throw new Error('CJS: the interactive entry has no function');
 console.log('CJS ok:', typeof DottedMap, typeof getMapJSON, typeof DottedMapWithoutCountries, map.getPoints().length, 'points');
 const { createMap } = require('dotted-world-map/svg-dotted-map');
 const { createMap: createMapWithCountries } = require('dotted-world-map/svg-dotted-map/countries');
@@ -115,6 +120,7 @@ console.log('CJS webgl ok:', typeof webgl.createGlobe);
   const types = `import DottedMap, { DottedMap as Named, getMapJSON, type DottedMapLib } from 'dotted-world-map';
 import type { Pin, Point, Region, SvgSettings } from 'dotted-world-map';
 import DottedMapWithoutCountries, { type DottedMapWithoutCountriesLib } from 'dotted-world-map/without-countries';
+import { interactive, type MapTarget } from 'dotted-world-map/interactive';
 import { createMap, type CreateMapOptions, type Point as MapPoint } from 'dotted-world-map/svg-dotted-map';
 import { createMap as createMapWithCountries } from 'dotted-world-map/svg-dotted-map/countries';
 import { DottedGlobe, spin, type GlobePin, type GlobeSvgSettings, type Spinner } from 'dotted-world-map/globe';
@@ -125,12 +131,19 @@ const data: DottedMapWithoutCountriesLib.Map = JSON.parse(getMapJSON({ height: 1
 const settings: SvgSettings = { shape: 'circle' };
 const svg: string = new DottedMapWithoutCountries({ map: data }).getSVG(settings);
 const region: Region = { lat: { min: 36, max: 60 }, lng: { min: -10, max: 20 } };
-const paris: Pin<{ name: string }> = { lat: 48.8566, lng: 2.3522, data: { name: 'Paris' } };
+const paris: Pin<{ name: string }> = { lat: 48.8566, lng: 2.3522, data: { name: 'Paris' }, label: 'Paris' };
 const offices: DottedMap<{ name: string }> = new Named<{ name: string }>({ height: 10, region });
 const office: Point<{ name: string }> | undefined = offices.addPin(paris);
 const name: string | undefined = office?.data?.name;
 // @ts-expect-error -- a misspelt field of the map's data must not compile
 offices.addPin({ lat: 0, lng: 0, data: { nmae: 'x' } });
+declare const root: Element;
+const detach: () => void = interactive<{ name: string }>(root, {
+  pins: [{ name: 'Paris' }],
+  onClick: (target: MapTarget<{ name: string }>) => {
+    if (target.type === 'pin') console.log(target.index, target.data?.name);
+  },
+});
 const options: CreateMapOptions = { width: 150, height: 75, mapSamples: 5000 };
 const dots: MapPoint[] = createMap(options).points;
 const label: string = createMapWithCountries({ ...options, countries: ['FRA'] }).addMarkers([{ lat: 48.86, lng: 2.35, label: 'Paris' }])[0].label;
@@ -147,7 +160,7 @@ spinner.stop();
 const globeOptions: COBEOptions = { width: 100, height: 100, phi: 0, markers: [{ location: [48.86, 2.35], size: 0.05 }], onRender: (state) => { state.phi = 1; } };
 const webglGlobe: Globe | undefined = typeof document === 'undefined' ? undefined : createGlobe(document.createElement('canvas'), globeOptions);
 const webglSVG: string = getGlobeSVG(globeOptions);
-export { dots, globeSvg, label, name, point, svg, webglGlobe, webglSVG };
+export { detach, dots, globeSvg, label, name, point, svg, webglGlobe, webglSVG };
 `;
   writeFileSync(join(dir, 'types-esm.mts'), types);
   writeFileSync(join(dir, 'types-cjs.cts'), types);
