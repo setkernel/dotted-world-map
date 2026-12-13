@@ -12,8 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `addPin({ label })`: a pin's name, written as its `data-label` and as a `<title>` inside it, the browser's tooltip and the name a screen reader reads (#176).
 - `getSVG({ interactive: true })` gives each pin `tabindex="0"` and `role="button"`, and the root `role="group"` in place of `role="img"` or `aria-hidden="true"` (#176).
 - A guide page, [How do I show a tooltip on a dotted map?](https://dotted-world-map.com/tooltips/), and a tooltip on the playground's pins and countries (#176).
+- A `region` may cross the 180th meridian: `lng.min > lng.max` runs east from `lng.min`, through 180°, to `lng.max`, so `{ min: 170, max: -170 }` is 20° wide. The grid, `getPin`, `addPin`, `addArc` and `getPoints` work across it, `getMapJSON` and the `without-countries` entry keep it (still `version: 2`), and both `svg-dotted-map` entries read it the same way. Before, such a region threw `Region min values must be less than max values`, as `lng.min` equal to `lng.max` still does (#198).
 
 ### Changed
+- The box of a map of `countries` with no `region`, in the main entry and in `dotted-world-map/svg-dotted-map/countries`, is the smallest span of longitudes that holds them, and crosses the 180th meridian when that is smaller. Of the single countries, only Russia and Fiji change: Russia runs from 19.7°E to 169.9°W with Chukotka at its east end, not cut off at the far left, and Fiji at `height: 40` is 49 columns wide, not 6069. A set of countries on both sides of the Pacific, such as `['USA', 'JPN']`, crosses it too (#198).
 - Each pin in `<g data-pin="">` has a `data-index`: the number of `addPin()` calls on the map before the one that added it. Snapshot tests of maps with pins change by this attribute (#176).
 
 ### Fixed

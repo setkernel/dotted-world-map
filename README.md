@@ -364,7 +364,7 @@ const map = new DottedMap({ height: 60, countries: ['FRA'] });
 const svg = map.getSVG({ title: 'Map of France' });
 ```
 
-`countries` takes ISO 3166-1 alpha-3 codes, and the map fits their bounding box. For a box of your own, pass `region: { lat: { min, max }, lng: { min, max } }` instead.
+`countries` takes ISO 3166-1 alpha-3 codes, and the map fits their bounding box, across the 180th meridian for Russia and Fiji. For a box of your own, pass `region: { lat: { min, max }, lng: { min, max } }` instead; `lng.min > lng.max` runs east across the 180th meridian ([Regions across the 180th meridian](docs/api.md#regions-across-the-180th-meridian)).
 
 ### Highlighted countries
 
@@ -613,7 +613,7 @@ The map's options:
 | --- | --- | --- |
 | `height`, `width` | one is required | The size of the grid: `height` is the number of rows. |
 | `countries` | the world | ISO 3166-1 alpha-3 codes, such as `['FRA']`: the grid fits them. |
-| `region` | the world from 56° S to 71° N | `{ lat: { min, max }, lng: { min, max } }`, in degrees. |
+| `region` | the world from 56° S to 71° N | `{ lat: { min, max }, lng: { min, max } }`, in degrees. `lng.min > lng.max` crosses the 180th meridian: east from `lng.min` to `lng.max`. |
 | `grid` | `'diagonal'` | `'diagonal'` or `'vertical'`, the layout of the dots. |
 | `projection` | none: Web Mercator | `{ name, center }`, as in dotted-map 3.x. `name` is `'mercator'`, `'equirectangular'`, `'robinson'`, `'equalEarth'`, `'mollweide'`, `'miller'`, `'sinusoidal'`, `'orthographic'`, `'gallPeters'` or `'vanDerGrinten'`; `center` is `{ lat, lng }` in degrees, `0, 0` by default. See [Projections](https://github.com/setkernel/dotted-world-map/blob/main/docs/api.md#projections). |
 | `avoidOuterPins` | `false` | `addPin` and `getPin` return `undefined` for a place outside the countries. |

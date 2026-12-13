@@ -26,6 +26,27 @@ const map = new DottedMap({
 });
 ```
 
+### Regions across the 180th meridian
+
+A `region` whose `lng.min` is greater than its `lng.max` crosses the 180th meridian: it runs east from `lng.min`, through 180°, to `lng.max`. `{ min: 170, max: -170 }` is 20° wide, centred on 180°.
+
+```js
+const bering = new DottedMap({
+  height: 20,
+  region: { lat: { min: 60, max: 72 }, lng: { min: 160, max: -160 } },
+});
+bering.getPin({ lat: 66, lng: 179.9 }); // next to the pin below, at the middle of the map
+bering.getPin({ lat: 66, lng: -179.9 });
+```
+
+- The grid, `getPin`, `addPin`, `addArc` and `getPoints` work across it: a place at 179.9°E is next to one at 179.9°W, and an arc between them is short. A place outside the region is placed on the side it is nearer to.
+- The `lat` and `lng` that `getPin` and `addPin` return stay between −180 and 180.
+- `image.region` and a precomputed map keep the region as it was given, with `lng.min > lng.max`.
+- A map of `countries` with no `region` gets the smallest box that holds them, and it crosses the meridian when that is smaller: Russia's runs from about 19.7°E to 169.9°W, and Fiji's is about 3° wide. Before, both took the whole width of the world.
+- `dotted-world-map/svg-dotted-map` and `dotted-world-map/svg-dotted-map/countries` read a `region` with `lng.min > lng.max` the same way, and the `/countries` entry picks the same box for `countries` as the main entry.
+- With a `projection`, the map is cut at the meridian opposite `center.lng`. Set `center.lng` inside the region (`180` for the one above) to draw it in one piece.
+- A `region` from `180` to `-180`, or with `lng.min` equal to `lng.max`, has no width and is refused.
+
 ### Projections
 
 `projection` takes the names and the `center` of dotted-map 3.x, so dotted-map code with a `projection` runs unchanged. With no `projection`, the map is in spherical Web Mercator (EPSG:3857), as in 1.x and 2.0.
@@ -108,7 +129,7 @@ const arc = map.addArc({
 
 An arc ends exactly where `from` and `to` fall on the map, in its projection, Web Mercator: what `addArc()` returns has each `x` and `y` in full, and the SVG with 3 decimals. A pin snaps to the nearest cell of the grid, so a pin and an arc end on the same `lat` and `lng` can be up to about 0.7 grid units apart. To end an arc on a pin, pass the point that `addPin()` returns as `from` or `to`, as above: the arc then ends on the pin's cell, where `getSVG()` draws the pin. That holds on the edge of the map too, where a pin's cell can be past 180° of longitude and its `lat` and `lng` a place on the other side of the map. It is the point that this map's `addPin()` returned that does it: a copy of its `lat` and `lng` is a place like any other.
 
-The map is flat and does not wrap: an arc from Tokyo to San Francisco crosses the world map from right to left, and does not leave it at 180° of longitude. An end outside the map's region is outside the viewBox, as a pin there is. `avoidOuterPins` is for pins only: an arc may start or end at sea.
+The map is flat and does not wrap: an arc from Tokyo to San Francisco crosses the world map from right to left, and does not leave it at 180° of longitude. On a region that [crosses the 180th meridian](#regions-across-the-180th-meridian), it goes across it. An end outside the map's region is outside the viewBox, as a pin there is. `avoidOuterPins` is for pins only: an arc may start or end at sea.
 
 The arc is a quadratic curve. `curvature` is how far its middle is from the straight line between its ends, as a fraction of that line's length: `0` draws the straight line, and the default, `0.2`, bows it by a fifth of its length toward the top of the map, whichever way it goes. A negative curvature bows it toward the bottom. An arc straight up or down bows to the right.
 
@@ -400,7 +421,7 @@ Upgrading from 1.x: the default `color` is `currentColor` (1.x wrote `current`, 
 | --- | --- | --- |
 | `height`, `width` | Each one given must be a finite number above 0 (`NaN`, `Infinity`, `0` and negative numbers are refused). At least one is required. | `RangeError`; `Error` when both are missing |
 | `region.lat.min`, `region.lat.max` | Between −85.0511287798066 and 85.0511287798066, the Web Mercator latitude range, with no `projection` or with `'mercator'`: Mercator has no value at the poles. Between −90 and 90 in the other projections. | `RangeError` |
-| `region.lng.min`, `region.lng.max` | Between −180 and 180. | `RangeError` |
+| `region.lng.min`, `region.lng.max` | Between −180 and 180. `lng.min > lng.max` crosses the 180th meridian (see [Regions across the 180th meridian](#regions-across-the-180th-meridian)); `lng.min` equal to `lng.max`, or `180` to `-180`, is refused, as is `lat.min` at or above `lat.max`. | `RangeError` out of range; `Error` with no width or height |
 | Grid size | At most 1,000,000 cells (columns × rows). The world map reaches it at a height of about 690 on the vertical grid and about 640 on the diagonal grid, which has more rows. | `RangeError` |
 | `countries` | An array of country codes: the ids of `countries.geo.json`, which are ISO 3166-1 alpha-3 codes in capitals (`FRA`). Northern Cyprus and Somaliland have no ISO code: they are `CYN` and `SOL`. Kosovo is `CS-KM`. | `Error` |
 | `grid` | `'diagonal'` (the default) or `'vertical'` (the default in 1.x). | `Error` |
@@ -408,7 +429,7 @@ Upgrading from 1.x: the default `color` is `currentColor` (1.x wrote `current`, 
 | `projection.center` | An object; `lat` between −90 and 90 and `lng` between −180 and 180, each a number or left out. | `RangeError`; `TypeError` when it is not an object |
 | `region` and `projection` | The projection draws some of the region: an orthographic globe with the whole region on its far side draws none. | `RangeError` |
 
-A map of `countries` without a `region` uses the countries' own bounding box, which may pass the latitude limit (Antarctica does).
+A map of `countries` without a `region` uses the countries' own bounding box, which may pass the latitude limit (Antarctica does), and crosses the 180th meridian for Russia and Fiji.
 
 ```js
 try {
@@ -469,6 +490,8 @@ The string is a compact JSON object with a format version. This is France at `he
 ```
 
 `rows` has one array for each row of the grid, from the top. A row lists its runs of dots from the left, two numbers for each run: the column of its first dot, then the number of dots in it. `[2,6]` is six dots, in columns 2 to 7. `countries` lists the codes of the countries that have dots, in the order of their first dot, and `countryRuns` gives each dot its country, in the order of `rows`: two numbers for each run of dots in one country, the index of the country in `countries`, then the number of dots. `[0,29]` is all 29 dots in France. The `without-countries` entry rebuilds every dot, its country and the projection from these fields, so nothing else is stored. A map without `countries` and `countryRuns` is drawn with every dot in one `<g>`, with no `data-country`.
+
+A map whose `region` [crosses the 180th meridian](#regions-across-the-180th-meridian) keeps `lng.min > lng.max`, still at `version: 2`: its dots are stored by column and row, so any 2.x `without-countries` entry draws them. Read it with this release or a later one to place pins and arcs on it: an earlier one puts them in the wrong place, most of them off the map.
 
 The world map without the country polygons, in bytes, in the format of 1.x and in this one. The country of each dot (`countries` and `countryRuns`) is 60 to 67% of it:
 
