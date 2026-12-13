@@ -174,3 +174,77 @@ describe('region', () => {
     });
   });
 });
+
+// Russia's far east (Chukotka) and part of Fiji lie east of the 180th
+// meridian, west of 180° the rest: their box crosses it (#198).
+describe('countries that cross the 180th meridian', () => {
+  const span = ({ lng }: Region) =>
+    (lng.max < lng.min ? lng.max + 360 : lng.max) - lng.min;
+
+  it('have the smallest box that holds them, through 180°', () => {
+    const russia = new DottedMap({ countries: ['RUS'], height: 40 }).image
+      .region;
+    // East from Kaliningrad, about 19.7°E, through 180° to Chukotka, 169.9°W.
+    expect(russia.lng.min).toBeCloseTo(19.66, 1);
+    expect(russia.lng.max).toBeCloseTo(-169.9, 1);
+    expect(span(russia)).toBeCloseTo(170.44, 1);
+
+    const fiji = new DottedMap({ countries: ['FJI'], height: 40 }).image.region;
+    expect(fiji.lng.min).toBeGreaterThan(fiji.lng.max);
+    expect(span(fiji)).toBeLessThan(10);
+  });
+
+  it('keeps the plain box of countries that do not cross it', () => {
+    const region = new DottedMap({ countries: ['FRA', 'USA'], height: 40 })
+      .image.region;
+    expect(region.lng.min).toBeCloseTo(-171.79, 2);
+    expect(region.lng.max).toBeCloseTo(9.56, 2);
+  });
+
+  it.each(GRIDS)('draws a compact grid on the %s grid', (grid) => {
+    const ystep = grid === 'diagonal' ? Math.sqrt(3) / 2 : 1;
+    for (const country of ['FRA', 'USA', 'RUS', 'FJI']) {
+      const map = new DottedMap({ countries: [country], height: 40, grid });
+      const cells = Math.ceil(map.image.width) * Math.ceil(40 / ystep);
+      // Before #198, Russia was 141 columns wide and Fiji 6069, at 0.21 and
+      // 0.002 dots a cell. The United States has 0.2.
+      expect(map.image.width).toBeLessThan(70);
+      expect(map.getPoints().length / cells).toBeGreaterThan(0.15);
+    }
+  });
+
+  it('draws Chukotka next to the rest of Russia', () => {
+    const russia = new DottedMap({ countries: ['RUS'], height: 40 });
+    const { width } = russia.image;
+    // Anadyr, west of 180°, and Uelen, east of it, at the map's east end.
+    const anadyr = russia.getPin({ lat: 64.73, lng: 177.5 })!;
+    const uelen = russia.getPin({ lat: 66.16, lng: -169.84 })!;
+    expect(anadyr.x).toBeGreaterThan(width - 10);
+    expect(uelen.x).toBeGreaterThan(anadyr.x);
+    // Uelen is near Russia's east end: on the last column.
+    expect(uelen.x).toBeLessThanOrEqual(width + 0.5);
+    // Its cell's centre is given back between -180 and 180, a column
+    // (2.5° here) or less from it.
+    expect(Math.abs(uelen.lng + 169.84)).toBeLessThan(2.6);
+    const xs = russia.getPoints().map(({ x }) => x);
+    expect(Math.max(...xs)).toBeGreaterThan(width - 2);
+  });
+
+  it.each([
+    ['east from 170°E to 170°W', { min: 170, max: -170 }],
+    ['east from 180 to 179.5°W', { min: 180, max: -179.5 }],
+  ])('takes a region that runs %s', (_name, lng) => {
+    const region = { lat: { min: -20, max: -15 }, lng };
+    expect(new DottedMap({ height: 10, region }).image.region).toEqual(region);
+  });
+
+  it('refuses a region from 180 to -180, which has no width', () => {
+    const region = {
+      lat: { min: -20, max: -15 },
+      lng: { min: 180, max: -180 },
+    };
+    expect(() => new DottedMap({ height: 10, region })).toThrow(
+      'Region min values must be less than max values',
+    );
+  });
+});

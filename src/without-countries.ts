@@ -1,5 +1,5 @@
 import inside from '@turf/boolean-point-in-polygon';
-import { fromMercator, toMercator } from './projection';
+import { eastOf, fromMercator, onSpan, toMercator } from './projection';
 import type { Projection, ProjectionMaths } from './projections';
 
 export {
@@ -20,6 +20,12 @@ export type {
   ProjectionName,
 } from './projections';
 
+/**
+ * A box of latitudes and longitudes, in degrees. A region with
+ * `lng.min > lng.max` crosses the 180th meridian: it runs east from
+ * `lng.min`, through 180°, to `lng.max`, so `{ min: 170, max: -170 }` is 20°
+ * wide.
+ */
 export interface Region {
   lat: { min: number; max: number };
   lng: { min: number; max: number };
@@ -752,7 +758,11 @@ function createDottedMapWithoutCountries<TData>({
         throw notFinite(`map.region.${axis}.${bound}`);
       }
     }
-    return toMercator(region.lng[bound], region.lat[bound]);
+    // A region that crosses the 180th meridian runs east past 180°.
+    return toMercator(
+      bound === 'max' ? eastOf(region) : region.lng.min,
+      region.lat[bound],
+    );
   };
   let [X_MIN, Y_MIN] = corner('min');
   let [X_MAX, Y_MAX] = corner('max');
@@ -802,7 +812,12 @@ function createDottedMapWithoutCountries<TData>({
         `A pin needs the maths of map.projection: pass projection: ${drawnIn.name}, from dotted-world-map/without-countries`,
       );
     }
-    const projected = plane ? plane.forward(lng, lat) : toMercator(lng, lat);
+    // On a region that crosses the 180th meridian, a place just west of 180°
+    // is next to one just east of it. A projection wraps the longitude
+    // around its own centre.
+    const projected = plane
+      ? plane.forward(lng, lat)
+      : toMercator(onSpan(lng, region), lat);
     if (!projected) return undefined;
     const [googleX, googleY] = projected;
     return [

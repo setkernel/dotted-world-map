@@ -85,3 +85,30 @@ const decodeCountries = ({
 let geojsonWorld: FeatureCollection | undefined;
 export const getWorld = (): FeatureCollection =>
   (geojsonWorld ??= decodeCountries(compactCountries));
+
+/**
+ * The smallest span of longitudes that holds each `[west, east]` box: the
+ * circle less the widest gap between them. `min > max` when the span crosses
+ * the 180th meridian (east from `min`, through 180°, to `max`). A tie keeps
+ * the span that does not cross it.
+ */
+export const lngSpan = (boxes: number[][]): { min: number; max: number } => {
+  const sorted = [...boxes].sort((a, b) => a[0] - b[0]);
+  const span = {
+    min: sorted[0][0],
+    max: Math.max(...sorted.map(([, east]) => east)),
+  };
+  // The gap from the last east edge round to the first west edge.
+  let widest = 360 - (span.max - span.min);
+  // The furthest east edge of the boxes so far.
+  let reached = sorted[0][1];
+  for (const [west, east] of sorted.slice(1)) {
+    if (west - reached > widest) {
+      widest = west - reached;
+      span.min = west;
+      span.max = reached;
+    }
+    reached = Math.max(reached, east);
+  }
+  return span;
+};

@@ -591,3 +591,109 @@ describe('The hooks of a pin', () => {
     expect(draw).toThrow('interactive must be a boolean, got "yes"');
   });
 });
+
+// A region with `lng.min > lng.max` runs east from `lng.min` through 180° to
+// `lng.max` (#198). Here 160°E to 160°W over Chukotka and Alaska, 1° a
+// column: 40 columns, the 180th meridian at column 20.
+describe.each(['vertical', 'diagonal'] as const)(
+  'A region across the 180th meridian, on the %s grid',
+  (grid) => {
+    const lat = { min: 60, max: 72 };
+    const crossing: Settings = {
+      width: 40,
+      height: 20,
+      grid,
+      region: { lat, lng: { min: 160, max: -160 } },
+    };
+    // A column on the meridian itself is 180 on one map and -180 on the
+    // other: it is left out of the comparison.
+    const cells = (settings: Settings, shift = 0) =>
+      new DottedMap(settings)
+        .getPoints()
+        .map(({ x, y }) => [x + shift, y])
+        .filter(([x]) => x !== 20)
+        .map(([x, y]) => `${x};${y}`);
+
+    it('draws the dots of each side of 180° as the maps of each side do', () => {
+      const west = cells({
+        ...crossing,
+        width: 20,
+        region: { lat, lng: { min: 160, max: 180 } },
+      });
+      const east = cells(
+        {
+          ...crossing,
+          width: 20,
+          region: { lat, lng: { min: -180, max: -160 } },
+        },
+        20,
+      );
+      expect(west.length).toBeGreaterThan(20);
+      expect(east.length).toBeGreaterThan(20);
+      expect(cells(crossing).sort()).toEqual([...west, ...east].sort());
+    });
+
+    it('places pins on both sides of 180°, a pin at 179.9°E next to one at 179.9°W', () => {
+      const map = new DottedMap(crossing);
+      const west = map.addPin({ lat: 66, lng: 179.9, data: 'west' })!;
+      const east = map.addPin({ lat: 66, lng: -179.9, data: 'east' })!;
+      expect(east.y).toBe(west.y);
+      expect(Math.abs(east.x - west.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(west.x - 20)).toBeLessThanOrEqual(0.5);
+
+      // Each pin is on the cell nearest to it, and its point gives back that
+      // cell's place, between -180 and 180.
+      const shift = grid === 'diagonal' ? 0.5 : 0;
+      const anadyr = map.addPin({ lat: 64.73, lng: 170, data: 'Anadyr' })!;
+      const nome = map.addPin({ lat: 64.5, lng: -165.4, data: 'Nome' })!;
+      expect(Math.abs(anadyr.x - 10)).toBeLessThanOrEqual(shift);
+      expect(Math.abs(nome.x - 34.6)).toBeLessThanOrEqual(0.5 + shift);
+      expect(anadyr.lng).toBeCloseTo(160 + anadyr.x, 6);
+      expect(nome.lng).toBeCloseTo(nome.x - 200, 6);
+      expect(map.getPin({ lat: 66, lng: -179.9 })).toEqual({
+        x: east.x,
+        y: east.y,
+        lat: east.lat,
+        lng: east.lng,
+      });
+
+      // `getPoints` has each pin on its cell: a pin on the cell of the one
+      // before it takes its place.
+      const pins = map.getPoints().filter((point) => point.data !== undefined);
+      expect(pins.map(({ data }) => data).sort()).toEqual(
+        west.x === east.x
+          ? ['Anadyr', 'Nome', 'east']
+          : ['Anadyr', 'Nome', 'east', 'west'],
+      );
+      for (const pin of [anadyr, nome, east]) expect(pins).toContain(pin);
+    });
+
+    it('draws an arc across 180° short', () => {
+      const map = new DottedMap(crossing);
+      const { from, to } = map.addArc({
+        from: { lat: 66, lng: 179 },
+        to: { lat: 66, lng: -179 },
+      });
+      expect(to.x - from.x).toBeCloseTo(2, 6);
+    });
+
+    it('in a projection centred on 180°, draws both sides next to each other', () => {
+      const map = new DottedMap({
+        height: 20,
+        grid,
+        region: { lat, lng: { min: 160, max: -160 } },
+        projection: { name: 'robinson', center: { lat: 0, lng: 180 } },
+      });
+      const { width } = map.image;
+      // The box is the region's, not the world's.
+      expect(width).toBeLessThan(60);
+      const xs = map.getPoints().map(({ x }) => x);
+      expect(Math.min(...xs)).toBeLessThan(width / 4);
+      expect(Math.max(...xs)).toBeGreaterThan((3 * width) / 4);
+      const west = map.getPin({ lat: 66, lng: 179.9 })!;
+      const east = map.getPin({ lat: 66, lng: -179.9 })!;
+      expect(Math.abs(east.x - west.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(west.x - width / 2)).toBeLessThan(2);
+    });
+  },
+);

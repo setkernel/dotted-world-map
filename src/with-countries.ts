@@ -1,12 +1,8 @@
 import inside from '@turf/boolean-point-in-polygon';
 import compactCountries from './countries';
-import { getWorld } from './outlines';
-import type {
-  CountryFeature,
-  FeatureCollection,
-  MultiPolygon,
-} from './outlines';
-import { fromMercator, toMercator } from './projection';
+import { getWorld, lngSpan } from './outlines';
+import type { CountryFeature, FeatureCollection } from './outlines';
+import { eastOf, fromMercator, toMercator } from './projection';
 import { PROJECTIONS } from './projections';
 import type { Projection } from './projections';
 import { DottedMap as DottedMapWithoutCountries } from './without-countries';
@@ -128,48 +124,33 @@ const DEFAULT_WORLD_REGION: Region = {
 // One default for the grid and for its cache key (1.x: 'vertical').
 const DEFAULT_GRID: Grid = 'diagonal';
 
-const computeGeojsonBox = (
-  geojson: FeatureCollection | CountryFeature | Polygon | MultiPolygon,
-): Region => {
-  if (geojson.type === 'FeatureCollection') {
-    const boxes = geojson.features.map(computeGeojsonBox);
-    return {
-      lat: {
-        min: Math.min(...boxes.map((box) => box.lat.min)),
-        max: Math.max(...boxes.map((box) => box.lat.max)),
-      },
-      lng: {
-        min: Math.min(...boxes.map((box) => box.lng.min)),
-        max: Math.max(...boxes.map((box) => box.lng.max)),
-      },
-    };
-  } else if (geojson.type === 'Feature') {
-    return computeGeojsonBox(geojson.geometry);
-  } else if (geojson.type === 'MultiPolygon') {
-    return computeGeojsonBox({
-      type: 'Polygon',
-      coordinates: geojson.coordinates.flat(),
-    });
-  } else if (geojson.type === 'Polygon') {
-    const coords = geojson.coordinates.flat();
-    const latitudes = coords.map(([, lat]) => lat);
-    const longitudes = coords.map(([lng]) => lng);
+// The box of one polygon: its vertices' least and greatest `lat` and `lng`.
+const polygonBox = ({ coordinates }: Polygon): Region => {
+  const coords = coordinates.flat();
+  const latitudes = coords.map(([, lat]) => lat);
+  const longitudes = coords.map(([lng]) => lng);
+  return {
+    lat: { min: Math.min(...latitudes), max: Math.max(...latitudes) },
+    lng: { min: Math.min(...longitudes), max: Math.max(...longitudes) },
+  };
+};
 
-    return {
-      lat: {
-        min: Math.min(...latitudes),
-        max: Math.max(...latitudes),
-      },
-      lng: {
-        min: Math.min(...longitudes),
-        max: Math.max(...longitudes),
-      },
-    };
-  } else {
-    throw new Error(
-      `Unknown geojson type ${(geojson as { type: string }).type}`,
-    );
-  }
+// The box of the countries: their least and greatest latitude, and the
+// smallest span of longitudes that holds every polygon, which crosses the
+// 180th meridian for Russia or Fiji (`lng.min > lng.max`).
+const countriesBox = (features: CountryFeature[]): Region => {
+  const boxes = features.flatMap(({ geometry }) =>
+    geometry.coordinates.map((coordinates) =>
+      polygonBox({ type: 'Polygon', coordinates }),
+    ),
+  );
+  return {
+    lat: {
+      min: Math.min(...boxes.map((box) => box.lat.min)),
+      max: Math.max(...boxes.map((box) => box.lat.max)),
+    },
+    lng: lngSpan(boxes.map(({ lng }) => [lng.min, lng.max])),
+  };
 };
 
 // Web Mercator's latitude limit: the projection has no value at the poles.
@@ -309,7 +290,13 @@ const validateMapSettings = ({
       }
     }
 
-    if (region.lat.min >= region.lat.max || region.lng.min >= region.lng.max) {
+    // `lng.min > lng.max` crosses the 180th meridian: east from `lng.min`,
+    // through 180°, to `lng.max`. Its span is more than 0, unless it runs
+    // from 180 to -180, the same meridian.
+    if (
+      region.lat.min >= region.lat.max ||
+      !(eastOf(region) > region.lng.min)
+    ) {
       throw new Error('Region min values must be less than max values');
     }
   }
@@ -329,7 +316,7 @@ const getMap = (settings: MapSettings): MapData => {
       ),
     };
     if (!region) {
-      region = computeGeojsonBox(geojson);
+      region = countriesBox(geojson.features);
     }
   } else if (!region) {
     region = DEFAULT_WORLD_REGION;
@@ -346,7 +333,7 @@ const getMap = (settings: MapSettings): MapData => {
   const land = geojson.features.flatMap(({ id, geometry }) =>
     geometry.coordinates.map((coordinates): BoxedPolygon => {
       const polygon = { type: 'Polygon' as const, coordinates };
-      const { lat, lng } = computeGeojsonBox(polygon);
+      const { lat, lng } = polygonBox(polygon);
       return {
         ...polygon,
         bbox: [lng.min, lat.min, lng.max, lat.max],
@@ -360,7 +347,9 @@ const getMap = (settings: MapSettings): MapData => {
   // along its sides and its diagonal that the projection draws.
   const plane = projection && mathsOf(projection).setup(projection.center);
   let [X_MIN, Y_MIN] = toMercator(region.lng.min, region.lat.min);
-  let [X_MAX, Y_MAX] = toMercator(region.lng.max, region.lat.max);
+  // A region that crosses the 180th meridian runs east past 180°:
+  // `fromMercator` gives each cell's longitude back between -180 and 180.
+  let [X_MAX, Y_MAX] = toMercator(eastOf(region), region.lat.max);
   if (plane) {
     [X_MIN, Y_MIN, X_MAX, Y_MAX] = plane.box(region);
     // Written so that the infinite box of no point fails too.

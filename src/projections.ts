@@ -17,6 +17,7 @@
 // with nothing worked out when the module loads: a bundler then leaves out
 // every projection that a program does not import.
 
+import { eastOf } from './projection';
 import type { Region } from './without-countries';
 
 export type ProjectionName =
@@ -459,7 +460,10 @@ const planar = (
       const point = finite(inverse(x, y));
       return point && [wrap(lng0 + point[0]) * R2D, point[1] * R2D];
     },
-    box: ({ lat, lng }) => {
+    box: (region) => {
+      const { lat, lng } = region;
+      // A region that crosses the 180th meridian runs east past 180°.
+      const east = eastOf(region);
       const box: [number, number, number, number] = [
         Infinity,
         Infinity,
@@ -468,7 +472,8 @@ const planar = (
       ];
       for (let i = 0; i <= 100; i += 1) {
         const sampleLat = lat.min + (i / 100) * (lat.max - lat.min);
-        const sampleLng = lng.min + (i / 100) * (lng.max - lng.min);
+        const unbroken = lng.min + (i / 100) * (east - lng.min);
+        const sampleLng = unbroken > 180 ? unbroken - 360 : unbroken;
         for (const point of [
           project(sampleLng, lat.min),
           project(sampleLng, lat.max),

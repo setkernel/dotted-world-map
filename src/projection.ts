@@ -2,6 +2,8 @@
 // The operations and their order are those of the projection library that 1.x
 // called, so a dot or a pin is where 1.x put it, to the last bit.
 
+import type { Region } from './without-countries';
+
 /** The radius of the sphere in metres: the WGS84 semi-major axis. */
 const RADIUS = 6378137;
 const RADIANS = Math.PI / 180;
@@ -25,4 +27,26 @@ export const fromMercator = (x: number, y: number): [number, number] => {
   if (Math.abs(lng) > WRAP_LIMIT) lng -= Math.sign(lng) * 2 * Math.PI;
   const lat = Math.PI / 2 - 2 * Math.atan(Math.exp(-y / RADIUS));
   return [lng * DEGREES, lat * DEGREES];
+};
+
+/**
+ * The east edge of a region's longitudes on an unbroken line: `lng.max`, or
+ * `lng.max + 360` for a region that crosses the 180th meridian, which is
+ * written with `lng.min > lng.max` and runs east from `lng.min`, through 180°,
+ * to `lng.max`.
+ */
+export const eastOf = ({ lng }: Region): number =>
+  lng.max < lng.min ? lng.max + 360 : lng.max;
+
+/**
+ * `lng` on the region's unbroken line: on a region that crosses the 180th
+ * meridian, `lng + 360` when that is nearer the region's middle, so that a
+ * place just west of 180° is next to one just east of it. Any other region
+ * takes `lng` as it is.
+ */
+export const onSpan = (lng: number, region: Region): number => {
+  const east = eastOf(region);
+  return east !== region.lng.max && lng < (region.lng.min + east) / 2 - 180
+    ? lng + 360
+    : lng;
 };
