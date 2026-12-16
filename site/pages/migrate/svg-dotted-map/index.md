@@ -5,7 +5,7 @@ description: dotted-world-map as an svg-dotted-map alternative: change one impor
 answer: Change one import: `createMap` from `dotted-world-map/svg-dotted-map` takes the options of svg-dotted-map's `createMap` and returns the same `points` and `addMarkers`, so the code that draws them stays as it is. A map with the `countries` option imports `dotted-world-map/svg-dotted-map/countries` instead. The land comes from this package's outlines, so some points on coasts and islands differ.
 related: migrate/magic-ui, migrate/dotted-map, compare
 -->
-Run `npm uninstall svg-dotted-map`, then `npm install dotted-world-map`. On a server it needs Node.js 26 or later.
+Run `npm uninstall svg-dotted-map`, then `npm install dotted-world-map`. On a server it needs Node.js 22.12 or later.
 
 ## The import change
 

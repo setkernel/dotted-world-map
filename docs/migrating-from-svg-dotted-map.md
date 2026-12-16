@@ -9,7 +9,7 @@ npm uninstall svg-dotted-map
 npm install dotted-world-map
 ```
 
-`dotted-world-map` needs Node.js 26 or later to run on the server; in the browser, any bundler that reads `exports` works. Change the import:
+`dotted-world-map` needs Node.js 22.12 or later to run on the server; in the browser, any bundler that reads `exports` works. Change the import:
 
 | `svg-dotted-map` 2.x | `dotted-world-map` |
 | --- | --- |

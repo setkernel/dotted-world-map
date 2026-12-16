@@ -26,7 +26,7 @@ const svg = new DottedMap({ height: 60 }).getSVG();
 writeFileSync('map.svg', svg);
 ```
 
-`map.svg` is the world in dots. With no options they are drawn in `currentColor`, so they are black in a file and take the text colour inside a page. On a server it needs Node.js 26 or later; it also runs in edge functions and browsers.
+`map.svg` is the world in dots. With no options they are drawn in `currentColor`, so they are black in a file and take the text colour inside a page. On a server it needs Node.js 22.12 or later; it also runs in edge functions and browsers.
 
 Try every option, start from a preset and copy the code in the [playground](https://dotted-world-map.com/#playground).
 

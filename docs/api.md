@@ -589,7 +589,7 @@ new DottedMap({ height: 60 }); // computed again
 | Change in 2.0 | What to do |
 | --- | --- |
 | **Name:** renamed from `@setkernel/dotted-map-next` to `dotted-world-map` (#125). | Change the install line and the imports: `npm install dotted-world-map`, `import { DottedMap } from 'dotted-world-map'`, and `dotted-world-map/without-countries`. |
-| **Node.js:** the package needs Node.js 26 or newer (1.x: 14). | Upgrade Node. Node 20 reached end of life in April 2026. |
+| **Node.js:** the package needs Node.js 22.12 or newer (1.x: 14). | Upgrade Node. Node 20 reached end of life in April 2026. |
 | **Dependencies:** `proj4` is no longer a dependency: the projection is built in. | If your own code imports `proj4`, add it to your own `dependencies`. |
 | **Class:** `DottedMap` is a class, exported by name too. Calling it without `new` throws (1.x worked without). Pin `data` is typed by the map's type argument and read back as `unknown` without one (1.x: `any`). See [TypeScript](#typescript). | Call it with `new`. Write `new DottedMap<MyData>(…)` where the code reads `point.data`. |
 | **`getPoints()` type:** it returns `(GridDot \| Point)[]` (1.x: `Point[]`, though a dot of the grid never had `lat` or `lng`). See [`map.getPoints()`](#mapgetpoints). | Check `point.lat !== undefined` before reading a pin's `lat`, `lng` or `data`, and type a list of its points as `(GridDot \| Point)[]`. |

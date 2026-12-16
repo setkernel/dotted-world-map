@@ -12,7 +12,7 @@ Packages. See `README.md` for the API and `CHANGELOG.md` for history.
 
 ## Commands
 ```sh
-# install:    npm ci                  (develop on Node 26, see .nvmrc; the package needs Node 26; CI tests 26.x)
+# install:    npm ci                  (develop on Node 26, see .nvmrc; the package needs 22.12+; CI tests 22.x, 24.x and 26.x)
 # dev:        npm run dev             (reruns tsup when src/ changes)
 # format:     npm run format:check    (prettier on src/**/*.ts and the root *.ts/*.mts; npm run format to fix)
 # lint:       npm run lint            (ESLint, eslint.config.mjs)
@@ -25,7 +25,7 @@ Packages. See `README.md` for the API and `CHANGELOG.md` for history.
 # numbers:    node scripts/measure.mjs   (after build: writes docs/numbers.md, the only numbers the README and site quote; needs the npm registry)
 # site:       npm run site            (after build: builds the site into _site/)
 ```
-CI (`.github/workflows/ci.yml`) runs, on Node 26: `npm ci`, format:check, lint,
+CI (`.github/workflows/ci.yml`) runs, on Node 22, 24 and 26: `npm ci`, format:check, lint,
 typecheck, test:vitest:coverage, build, smoke and size. `dependencies.yml` runs `npm audit`
 weekly.
 

@@ -33,7 +33,7 @@ The component uses the library for its dots: it makes one map, and shows the SVG
 | The world | From longitude -168 to 168. | From -179 to 179: the map is wider, so New Zealand and the east of Siberia come into view, and the rest of the land is a little smaller in the same box. | To keep dotted-map's crop, add `region: { lat: { min: -56, max: 71 }, lng: { min: -168, max: 168 } }` to `new DottedMap()`. |
 | The lines and labels | Placed over the image by the component's own maths. | The same maths, over a map whose land has moved a little. | Check them against the new map, or keep the crop with `region`. |
 | The `viewBox` | Starts at `0 0`: the dots on the edges are cut in half. | Starts at `-0.5 -0.5`, so every dot is whole. | Nothing. |
-| Node.js | 18 or later. | 26 or later, where the component is rendered on a server. | Nothing for the browser. |
+| Node.js | 18 or later. | 22.12 or later, where the component is rendered on a server. | Nothing for the browser. |
 
 [Migrate from dotted-map](/migrate/dotted-map/) has every default that differs, for the code of your own that calls the library.
 
