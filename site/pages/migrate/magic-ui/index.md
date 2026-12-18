@@ -33,7 +33,7 @@ The tests of this package run the component itself, as Magic UI publishes it, wi
 - Which cells are land. svg-dotted-map has its own outlines, and this package's are more detailed: some points on coasts and islands differ.
 - A `width` or `height` prop that is not a positive number throws a `RangeError`, where svg-dotted-map gives no points or never returns. A number in a string, such as `"150"`, throws it too.
 - A `mapSamples` prop that asks for more than a million cells throws a `RangeError`, where svg-dotted-map runs for as long as it takes.
-- Where the component is rendered on a server, this package needs Node.js 26 or later.
+- Where the component is rendered on a server, this package needs Node.js 22.12 or later.
 
 [Migrate from svg-dotted-map](/migrate/svg-dotted-map/) has the differences of `createMap()` itself, and the entry for a map of some countries.
 
