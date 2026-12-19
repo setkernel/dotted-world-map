@@ -30,16 +30,21 @@ This repository uses a streamlined workflow system designed to prevent conflicts
   - Emergency skip tests option
   - Comprehensive status reporting
 
-### 3. **🔒 Dependency Security & Updates** (`dependencies.yml`)
+### 3. **🔒 Dependency Security Audit** (`dependencies.yml`)
 - **Trigger**: Weekly schedule (Mondays 9 AM UTC) + Manual
-- **Purpose**: Automated dependency updates and security auditing
+- **Purpose**: Security auditing of the installed dependencies
 - **Jobs**:
-  - 🔒 **Security Vulnerability Audit**: Scans for high/critical vulnerabilities
-  - 🔄 **Update Outdated Dependencies**: Updates dependencies and creates PR
+  - 🔒 **Security Vulnerability Audit**: runs `npm audit --audit-level=high`
 - **Features**:
-  - Security audit with high/critical vulnerability detection
-  - Automated dependency updates via PR
-  - Full test suite validation after updates
+  - Fails on any high or critical vulnerability, and when `npm audit` itself fails
+  - Updates nothing and opens no PR: dependencies are raised by hand, one on purpose per PR
+
+### 4. **🌐 Site** (`pages.yml`)
+- **Trigger**: Push to main that touches the site, `src/`, the build or this workflow; Manual
+- **Purpose**: Builds the library and the site (`scripts/build-site.mjs`) and deploys `_site/` to GitHub Pages
+- **Jobs**:
+  - 🔨 **Build the site**
+  - 🚀 **Deploy to GitHub Pages**: runs in the `github-pages` environment
 
 ## Usage Instructions
 
@@ -62,9 +67,10 @@ The workflow will:
 3. **Review test results** before merging
 4. **Merge PR** when tests pass
 
-### Dependency Updates
-- **Automatic**: Runs every Monday with 🔒 **Security Audit** and 🔄 **Updates**
-- **Manual**: Go to Actions → 🔒 **Dependency Security & Updates** → Run workflow
+### Dependency Audit
+- **Automatic**: Runs every Monday with 🔒 **Security Vulnerability Audit**
+- **Manual**: Go to Actions → 🔒 **Dependency Security Audit** → Run workflow
+- **Updates**: there is no automated updater (Dependabot was removed in #205); raise a dependency by hand in its own PR
 
 ## Workflow Features
 
@@ -133,20 +139,17 @@ delete the `NPM_TOKEN` repository secret. Optionally, under **Publishing access*
 ### CI Failures
 1. Review test output in workflow logs
 2. Fix issues in new PR
-3. Dependabot PRs merge like any other PR: two seat approvals, then the gate
 
 ### Dependency Issues
-1. Check weekly dependency management workflow
-2. Review and merge dependency update PRs
-3. Security vulnerabilities block dependency updates
+1. Check the weekly 🔒 **Dependency Security Audit** run and its step summary
+2. Fix a high or critical vulnerability in its own PR
 
 ## Best Practices
 
 1. **Use Release & Publish** for all normal releases
 2. **Enable dry run** when testing release process
-3. **Review dependency PRs** like any other PR
-4. **Follow semantic versioning** (patch/minor/major)
-5. **Write clear commit messages** (used in changelog)
+3. **Follow semantic versioning** (patch/minor/major)
+4. **Write clear commit messages** (used in changelog)
 
 ## Migration from Old Workflows
 
@@ -155,7 +158,8 @@ The new streamlined system replaces:
 - ❌ `release.yml` (caused version conflicts)
 - ✅ `ci.yml` → **🔄 Continuous Integration** (clean CI/CD)
 - ✅ `release-and-publish.yml` → **🚀 Release & Publish Package** (unified process)
-- ✅ `dependencies.yml` → **🔒 Dependency Security & Updates** (enhanced)
+- ✅ `dependencies.yml` → **🔒 Dependency Security Audit** (weekly audit)
+- ✅ `pages.yml` → **🌐 Site** (builds and deploys dotted-world-map.com)
 - ❌ `emergency-publish.yml` (removed: every publish goes through the reviewed release workflow)
 
 ## Workflow Architecture
@@ -166,6 +170,5 @@ For a complete visual representation of workflow dependencies and job flows, see
 ### Key Architecture Benefits:
 - ✅ **No Circular Dependencies**: Each workflow is properly isolated
 - ✅ **Clear Job Dependencies**: Sequential execution with proper `needs:` chains
-- ✅ **Parallel Execution**: Publishing happens simultaneously to multiple registries
 - ✅ **Single Publish Path**: Only the release workflow publishes, behind the `npm` environment
 - ✅ **Manual Release Control**: Prevents accidental version bumps
