@@ -22,7 +22,7 @@ It also has a dotted globe (`globe`, SVG, and `webgl`, WebGL), hover and click o
 # test:       npm test                (Vitest, test/**/*.test.ts; test:all, test:enhanced and test:vitest are the same run)
 # coverage:   npm run test:vitest:coverage   (fails below 95% statements, branches, functions or lines)
 # build:      npm run build           (tsup: seven entries, index, without-countries, interactive, svg-dotted-map, svg-dotted-map-countries, globe and webgl, each as .js/.mjs and .d.ts/.d.mts)
-# smoke:      npm run smoke           (packs the package, installs it in a temp project, imports and requires every entry, checks the types)
+# smoke:      npm run smoke           (packs the package, runs publint on the tarball, installs it in a temp project, imports and requires every entry, checks the types)
 # size:       npm run size            (after build: fails when a built file's gzip grows over 10% past size-baseline.json)
 # numbers:    node scripts/measure.mjs   (after build: writes docs/numbers.md, the only numbers the README and site quote; needs the npm registry)
 # site:       npm run site            (after build: builds the site into _site/)

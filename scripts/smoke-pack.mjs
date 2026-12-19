@@ -1,7 +1,7 @@
-// Packs the library, installs the tarball in a temporary project and checks
-// that `import` and `require` work for every entry point, that the two
-// DottedMap entries give the class by name and by default, that the two
-// svg-dotted-map entries give `createMap`, that the `interactive` entry gives
+// Packs the library, lints the tarball with publint, installs it in a
+// temporary project and checks that `import` and `require` work for every
+// entry point, that the two DottedMap entries give the class by name and by
+// default, that the two svg-dotted-map entries give `createMap`, that the `interactive` entry gives
 // its function, that the globe entry draws a globe, that the webgl entry gives
 // `createGlobe` by name and by default and draws its SVG globe in Node, and
 // that the published types resolve for ESM, CJS and bundler consumers. Any
@@ -44,6 +44,18 @@ try {
   )[0];
   console.log(`packed ${packed.filename} (${packed.files.length} files)`);
   for (const { path } of packed.files) console.log(`  ${path}`);
+
+  // publint checks the tarball's package.json against its files: a wrong
+  // `exports` condition or a missing file is an error and exits non-zero.
+  run(
+    [
+      process.execPath,
+      join(root, 'node_modules', 'publint', 'src', 'cli.js'),
+      'run',
+      join(dir, packed.filename),
+    ],
+    root,
+  );
 
   writeFileSync(join(dir, 'package.json'), '{ "private": true }\n');
   run(
