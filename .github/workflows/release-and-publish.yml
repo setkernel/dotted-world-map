@@ -28,7 +28,7 @@ permissions:
 
 env:
   NODE_VERSION: '26.x'
-  PUBLISH_NODE_VERSION: '24.x'
+  PUBLISH_NODE_VERSION: '26.x'
   REGISTRY_URL: 'https://registry.npmjs.org'
   ARTIFACT_RETENTION_DAYS: 30
 
@@ -233,7 +233,7 @@ jobs:
       - name: ⚙️ Setup Node.js for NPM registry
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          # Trusted publishing needs Node 22.14+ and npm 11.5.1+
+          # Trusted publishing needs npm 11.5.1+
           node-version: ${{ env.PUBLISH_NODE_VERSION }}
           registry-url: ${{ env.REGISTRY_URL }}
           cache: 'npm'

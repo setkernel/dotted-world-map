@@ -101,7 +101,7 @@ attaches a provenance attestation (`--provenance`) linking each version to the w
 
 ### Workflow requirements
 - `permissions: id-token: write` on the publishing job
-- Node 22.14+ and npm 11.5.1+ (publishing jobs use Node 24; a step upgrades npm if needed)
+- Node 22.14+ and npm 11.5.1+ (publishing jobs use Node 26; a step upgrades npm if needed)
 - `repository.url` in `package.json` must match `https://github.com/setkernel/dotted-world-map`
 
 ### npm-side setting (package owner, once)
