@@ -7,8 +7,10 @@ secrets, branches and commits, the end-of-run report) come from setkernel's cent
 
 ## What this repo is
 `dotted-world-map`: a JavaScript library that draws the world, a region or any country
-as an SVG of dots or hexagons, with pins. Published to npm and GitHub
-Packages. See `README.md` for the API and `CHANGELOG.md` for history.
+as an SVG of dots or hexagons, with pins. Published to npm.
+It also has a dotted globe (`globe`, SVG, and `webgl`, WebGL), hover and click on a drawn map
+(`interactive`) and drop-in `createMap` entries for svg-dotted-map users (`svg-dotted-map`,
+`svg-dotted-map/countries`). See `README.md` for the API and `CHANGELOG.md` for history.
 
 ## Commands
 ```sh
@@ -19,8 +21,8 @@ Packages. See `README.md` for the API and `CHANGELOG.md` for history.
 # typecheck:  npm run typecheck       (tsc --noEmit)
 # test:       npm test                (Vitest, test/**/*.test.ts; test:all, test:enhanced and test:vitest are the same run)
 # coverage:   npm run test:vitest:coverage   (fails below 95% statements, branches, functions or lines)
-# build:      npm run build           (tsup: index.js/.mjs, without-countries.js/.mjs and their .d.ts/.d.mts)
-# smoke:      npm run smoke           (packs the package, installs it in a temp project, imports and requires both entries, checks the types)
+# build:      npm run build           (tsup: seven entries, index, without-countries, interactive, svg-dotted-map, svg-dotted-map-countries, globe and webgl, each as .js/.mjs and .d.ts/.d.mts)
+# smoke:      npm run smoke           (packs the package, installs it in a temp project, imports and requires every entry, checks the types)
 # size:       npm run size            (after build: fails when a built file's gzip grows over 10% past size-baseline.json)
 # numbers:    node scripts/measure.mjs   (after build: writes docs/numbers.md, the only numbers the README and site quote; needs the npm registry)
 # site:       npm run site            (after build: builds the site into _site/)
@@ -33,14 +35,22 @@ weekly.
 No app deploy; this is an npm package. Releases go out only through the
 "Release & Publish Package" workflow (`.github/workflows/release-and-publish.yml`,
 `workflow_dispatch`, owner only), which bumps the version, tags, creates the GitHub release and
-publishes to npm and GitHub Packages. It runs only from the default branch or a release tag, and
-the npm publish job waits for Raghav's approval in the `npm` environment. npm uses trusted publishing (OIDC) and GitHub Packages the built-in `GITHUB_TOKEN`, so
-there are no publish secrets (and nothing in Infisical). Never `npm publish` by hand.
+publishes to npm (npmjs.org only). It runs only from the default branch or a release tag, and
+the npm publish job waits for Raghav's approval in the `npm` environment. npm uses trusted
+publishing (OIDC), so there are no publish secrets (and nothing in Infisical). Never `npm publish`
+by hand.
 
 ## Layout
-- `src/`: library source in TypeScript. `with-countries.ts` is the main entry, `without-countries.ts`
-  the light one, `projection.ts` the Web Mercator maths, `countries.ts` the encoder for the outlines
-  and `countries.geo.json` the map data. The published types are generated from it.
+- `src/`: library source in TypeScript; the published types are generated from it. The seven
+  entries of `tsup.config.ts`: `with-countries.ts` (the main entry, built as `index`),
+  `without-countries.ts` (the light one), `interactive.ts` (hover, focus and click on a drawn map),
+  `svg-dotted-map.ts` and `svg-dotted-map-countries.ts` (svg-dotted-map's `createMap`, both on
+  `create-map.ts`), `globe/` (`index.ts`, the SVG globe, and `spin.ts`) and `webgl/` (`index.ts`,
+  cobe's `createGlobe`, with `gl.ts`, `scene.ts`, `anchors.ts` and `svg.ts`). Shared modules:
+  `projection.ts` (the Web Mercator maths), `projections.ts` (dotted-map's ten projections),
+  `countries.ts` (the encoder for the outlines), `outlines.ts` (decodes them for the entries that
+  test points), `land.ts` (the land mask of `svg-dotted-map`) and `countries.geo.json` (the map
+  data). `tsup.config.ts` swaps `countries.ts` and `land.ts` for their encoded values at build time.
 - `test/`: Vitest tests (`*.test.ts`) and `__snapshots__/`.
 - `scripts/`: `smoke-pack.mjs`, `check-size.mjs`, `measure.mjs` (writes `docs/numbers.md`),
   `render-gallery.mjs` (writes `images/`), `render-candidates.mjs` (writes `docs/design/renders/`),
@@ -49,12 +59,13 @@ there are no publish secrets (and nothing in Infisical). Never `npm publish` by 
 - `docs/`: `numbers.md` (generated), `design/options-2.0.md` (the 2.0 option set) and its renders.
 - `tsup.config.ts`, `tsconfig.json`, `vitest.config.mts`, `eslint.config.mjs`, `size-baseline.json`.
 - `.github/workflows/`: `ci.yml`, `pages.yml` (site), `dependencies.yml` (weekly audit) and
-  `release-and-publish.yml`; `.github/dependabot.yml`.
+  `release-and-publish.yml`. There is no Dependabot (removed in #205).
 - `.github/WORKFLOWS.md`, `.github/WORKFLOW_DIAGRAM.md`, `.github/ACTION_STANDARDS.md`: CI/release docs
 
 ## Traps and don't-touch
-- The build writes to the repository root: `index.js`, `index.mjs`, `without-countries.js`,
-  `without-countries.mjs` and their `.d.ts`/`.d.mts` are build output (git-ignored); edit `src/`.
+- The build writes to the repository root: `index`, `without-countries`, `interactive`,
+  `svg-dotted-map`, `svg-dotted-map-countries`, `globe` and `webgl`, each as `.js`, `.mjs`, `.d.ts`
+  and `.d.mts`, are build output (git-ignored, listed in `package.json` `files`); edit `src/`.
   `package.json` `main`/`exports` point at them, so build before `smoke`, `size`, the scripts or
   anything that imports the package. Never set `clean` in `tsup.config.ts`: with `outDir: '.'` it
   would delete the repository.
