@@ -660,23 +660,23 @@ What an app's bundle pays, with every dependency inside: the ES module entry bun
 
 | Bundle | Minified | Gzipped | Use Case |
 |--------|---------:|--------:|----------|
-| `dotted-world-map` and its dependency | 68,297 B | 46,444 B | Full functionality with countries |
-| `dotted-world-map/without-countries`, its dependency and a precomputed world map (`height: 60`) | 18,567 B | 8,025 B | Precomputed maps only |
-| The same with `robinson` imported to place a pin, and a precomputed Robinson world map (`height: 60`) | 20,795 B | 9,108 B | A precomputed map in a projection, with pins: only the projection imported is bundled |
+| `dotted-world-map` and its dependency | 71,532 B | 47,847 B | Full functionality with countries |
+| `dotted-world-map/without-countries`, its dependency and a precomputed world map (`height: 60`) | 21,778 B | 9,384 B | Precomputed maps only |
+| The same with `robinson` imported to place a pin, and a precomputed Robinson world map (`height: 60`) | 24,027 B | 10,477 B | A precomputed map in a projection, with pins: only the projection imported is bundled |
 | The precomputed world map alone (`getMapJSON({ height: 60 })`: default grid, no polygons) | 6,356 B | 2,430 B | The data the `without-countries` entry reads (1.x format: 124,511 B) |
 
-The published entry files on their own, without the dependency, are 63,718 B (`index.mjs`) and 11,889 B (`without-countries.mjs`) minified. `npm run size`, which CI runs, fails when the gzipped size of a published file grows by more than 10% over `size-baseline.json`.
+The published entry files on their own, without the dependency, are 66,932 B (`index.mjs`) and 15,083 B (`without-countries.mjs`) minified. `npm run size`, which CI runs, fails when the gzipped size of a published file grows by more than 10% over `size-baseline.json`.
 
 ## Performance
 
 The first map with given settings computes its grid: each grid cell is tested against the country polygons whose bounding box holds it, and a cell in open sea against none. The grid is then cached.
 
-Time to build the world map on the default grid, from [`docs/numbers.md`](numbers.md), which `node scripts/measure.mjs` writes after `npm run build` (Node 26.13.1, Intel Core i7-14700; times vary by machine):
+Time to build the world map on the default grid, from [`docs/numbers.md`](numbers.md), which `node scripts/measure.mjs` writes after `npm run build` (Node 26.15.0, Intel Core i7-14700; times vary by machine):
 
 | `height` | dots | first map in a fresh process (median of 5) | second map, from the cache (median of 5) |
 |---|---:|---:|---:|
-| 60 | 3,085 | 40.6 ms | 0.042 ms |
-| 100 | 8,549 | 74.3 ms | 0.048 ms |
+| 60 | 3,085 | 42.1 ms | 0.049 ms |
+| 100 | 8,549 | 76.9 ms | 0.053 ms |
 
 ### Caching
 

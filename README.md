@@ -5,7 +5,7 @@ A small JavaScript library that draws the world, a region or any country as an S
 [![npm version](https://img.shields.io/npm/v/dotted-world-map)](https://www.npmjs.com/package/dotted-world-map)
 [![CI](https://github.com/setkernel/dotted-world-map/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/setkernel/dotted-world-map/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/npm/l/dotted-world-map)](https://github.com/setkernel/dotted-world-map/blob/main/LICENSE)
-[![Bundle size: 46,444 B gzipped](https://img.shields.io/badge/bundle%2C%20gzipped-46%2C444%20B-blue)](https://github.com/setkernel/dotted-world-map/blob/main/docs/numbers.md)
+[![Bundle size: 47,847 B gzipped](https://img.shields.io/badge/bundle%2C%20gzipped-47%2C847%20B-blue)](https://github.com/setkernel/dotted-world-map/blob/main/docs/numbers.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/setkernel/dotted-world-map/main/images/world-pins-circle-dark.svg" />
@@ -276,7 +276,7 @@ import world from './world.json' with { type: 'json' };
 const svg = new DottedMap({ map: world }).getSVG({ title: 'World map' });
 ```
 
-Bundled with its dependencies and this map, it is 8,025 bytes gzipped, against 46,444 bytes for the main entry. The map's settings are fixed when it is computed; pins and every `getSVG()` option still work. If the map uses `avoidOuterPins: true`, pass it to `getMapJSON` too. A map in a `projection` draws with no maths; to place pins on it, import the projection from this entry too, and only that one is bundled: `import { DottedMap, robinson } from 'dotted-world-map/without-countries'` and `new DottedMap({ map: world, projection: robinson })`.
+Bundled with its dependencies and this map, it is 9,384 bytes gzipped, against 47,847 bytes for the main entry. The map's settings are fixed when it is computed; pins and every `getSVG()` option still work. If the map uses `avoidOuterPins: true`, pass it to `getMapJSON` too. A map in a `projection` draws with no maths; to place pins on it, import the projection from this entry too, and only that one is bundled: `import { DottedMap, robinson } from 'dotted-world-map/without-countries'` and `new DottedMap({ map: world, projection: robinson })`.
 
 ### A WebGL globe: the `webgl` entry
 
@@ -297,6 +297,8 @@ export function Globe() {
 ```
 
 `destroy()` stops the frames and removes what the globe added: the CSS anchors and their `<style>`, the SVG globe, and the `<div>` that wraps the canvas, with the canvas put back in its place. A component that mounts twice, as in React StrictMode, gets one wrapper, not one inside another. The anchor names of markers and arcs (`--cobe-{id}`, `--cobe-visible-{id}`) are the whole page's, so an `id` must be unique on the page.
+
+`getGlobeSVG(options)` from the same entry returns the SVG globe as a string, for a page drawn on the server or a still image. The ids of its two gradients (`dwm-…-globe` and `dwm-…-glow`) come from a hash of the SVG itself: equal options give the same string, and globes that look different get different ids, so several can be inlined in one page.
 
 `createGlobe`, `update` and `getGlobeSVG` check each option they are given and throw an error that names it: a `TypeError` for a wrong type (`markers[0].location must be an array of 2 numbers, [latitude, longitude], got undefined`) and a `RangeError` for a number out of range (`opacity must be between 0 and 1, got 2`). `createGlobe` throws before it changes the page, and `update` then sets none of its options. When `onRender` sets an option that is refused, that frame sets none of its options and draws nothing, the next frame is still queued, and the error is thrown from the frame callback, so it reaches the page (the console and `window.onerror`). `onRender` may call `destroy()`: no frame is drawn or queued after it. Guide: [WebGL globe](https://dotted-world-map.com/webgl-globe/).
 
@@ -444,15 +446,15 @@ The dots are `currentColor`, so the media query recolours them: one SVG, no scri
 
 ## Comparison
 
-Measured on 2026-12-05 by `node scripts/measure.mjs`, which writes [`docs/numbers.md`](https://github.com/setkernel/dotted-world-map/blob/main/docs/numbers.md). The other rows are read from each package's published files at the version compared. A size is a minified browser bundle with every dependency inside, gzipped.
+Measured on 2026-12-19 by `node scripts/measure.mjs`, which writes [`docs/numbers.md`](https://github.com/setkernel/dotted-world-map/blob/main/docs/numbers.md). The other rows are read from each package's published files at the version compared. A size is a minified browser bundle with every dependency inside, gzipped.
 
 | | `dotted-world-map` | `dotted-map` | `svg-dotted-map` | `cobe` | Source |
 | --- | --- | --- | --- | --- | --- |
-| Version compared | `main`, unreleased 2.0 (`package.json`: 1.1.2) | 3.1.0 | 2.1.0 | 2.1.0 | `docs/numbers.md`, "Measured" |
+| Version compared | 2.0.1 | 3.1.0 | 2.1.0 | 2.1.0 | `docs/numbers.md`, "Measured" |
 | Runtime dependencies (installed with them) | 1 (7) | 2 (10) | 0 | 0 | `docs/numbers.md`: "runtime dependencies in package.json", "packages installed with it" |
-| Bundle size, main entry | 46,444 B | 154,820 B | 14,075 B | 6,640 B | `docs/numbers.md`: "main entry bundled with its dependencies, minified: gzip bytes" |
-| Bundle size, light entry with a precomputed world map | 8,025 B | 61,881 B | no such entry | no such entry | `docs/numbers.md`: "light entry with a precomputed world map at height 60, bundled: gzip bytes" |
-| SVG of the world at `height: 60`, each at its defaults, gzipped | 10,350 B, 3,085 dots | 6,603 B, 2,659 dots | makes no SVG | makes no SVG | `docs/numbers.md`: "SVG, world, height 60, circles" rows |
+| Bundle size, main entry | 47,847 B | 154,820 B | 14,075 B | 6,640 B | `docs/numbers.md`: "main entry bundled with its dependencies, minified: gzip bytes" |
+| Bundle size, light entry with a precomputed world map | 9,384 B | 61,881 B | no such entry | no such entry | `docs/numbers.md`: "light entry with a precomputed world map at height 60, bundled: gzip bytes" |
+| SVG of the world at `height: 60`, each at its defaults, gzipped | 3,517 B, 3,085 dots | 6,603 B, 2,659 dots | makes no SVG | makes no SVG | `docs/numbers.md`: "SVG, world, height 60, circles" rows |
 | Output | SVG string; points with `getPoints()` | SVG string; points with `getPoints()` | an array of points that you draw | a WebGL globe on a `<canvas>` | ours: `index.d.ts`; dotted-map: `dist/without-countries.d.mts`; svg-dotted-map: `createMap` in `dist/index.d.mts`; cobe: `createGlobe` in `dist/index.d.ts` |
 | Works without client JavaScript | yes | yes | yes, if you draw the points into SVG on the server | no: it draws in the browser | the same files |
 | Shapes | circle, hexagon | circle, hexagon | none: you draw each point | dots on a globe | ours: `Shape` in `without-countries.d.ts`; dotted-map: `SvgSettings` in `dist/types-F6gvGCSl.d.mts`; svg-dotted-map: `dist/index.d.mts`; cobe: `dist/index.d.ts` |
@@ -563,9 +565,9 @@ writeFileSync('index.html', `<!doctype html><title>World map</title>${svg}`);
 
 ### How big is it?
 
-The main entry with its dependencies is 46,444 bytes gzipped in a browser bundle, and the `without-countries` entry with a precomputed world map is 8,025 bytes.
+The main entry with its dependencies is 47,847 bytes gzipped in a browser bundle, and the `without-countries` entry with a precomputed world map is 9,384 bytes.
 
-The SVG of the world at `height: 60` is 120,218 bytes, or 10,350 gzipped. Every size comes from [`docs/numbers.md`](https://github.com/setkernel/dotted-world-map/blob/main/docs/numbers.md), which this command writes in a clone of the repository:
+The SVG of the world at `height: 60` is 120,008 bytes, or 3,517 gzipped. Every size comes from [`docs/numbers.md`](https://github.com/setkernel/dotted-world-map/blob/main/docs/numbers.md), which this command writes in a clone of the repository:
 
 ```sh
 npm run build && node scripts/measure.mjs
