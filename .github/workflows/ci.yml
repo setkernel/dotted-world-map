@@ -73,7 +73,9 @@ jobs:
       # "files"), packed from the build the steps above tested.
       - name: 📦 Pack the package for the main-branch artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.node-version == '26.x'
-        run: npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/package"
+        run: |
+          mkdir -p "$RUNNER_TEMP/package"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/package"
 
       - name: 📤 Upload build artifacts for main branch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.node-version == '26.x'
