@@ -160,8 +160,9 @@ jobs:
           ## Usage
           
           \`\`\`javascript
-          const DottedMap = require('dotted-world-map').default;
-          const map = new DottedMap({ height: 60, grid: 'diagonal' });
+          import { DottedMap } from 'dotted-world-map';
+
+          const svg = new DottedMap({ height: 60 }).getSVG();
           \`\`\`
           
           **Full Changelog**: https://github.com/setkernel/dotted-world-map/compare/$LAST_TAG...${{ steps.version.outputs.new_version }}

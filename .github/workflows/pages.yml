@@ -9,6 +9,8 @@ on:
       - 'site/**'
       - 'src/**'
       - 'scripts/build-site.mjs'
+      - 'docs/**'
+      - 'README.md'
       - 'examples/react/**'
       - 'package.json'
       - 'package-lock.json'

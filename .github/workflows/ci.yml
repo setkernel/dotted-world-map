@@ -62,6 +62,13 @@ jobs:
       - name: 📊 Check bundle sizes against the baseline
         run: npm run size
 
+      # The same build pages.yml deploys: it runs every guide's examples and
+      # fails on a broken example, a duplicate title, an off-site request or
+      # a page over budget, so a PR that breaks the site fails here.
+      - name: 🗺️ Build the site
+        if: matrix.node-version == '26.x'
+        run: npm run site
+
       - name: 📤 Upload build artifacts for main branch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.node-version == '26.x'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
