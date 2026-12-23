@@ -1,4 +1,4 @@
-import inside from '@turf/boolean-point-in-polygon';
+import inside from './point-in-polygon';
 import { eastOf, fromMercator, onSpan, toMercator } from './projection';
 import type { Projection, ProjectionMaths } from './projections';
 
@@ -647,9 +647,9 @@ const landOf = new WeakMap<MapData, InsidePolygon[]>();
 // ring as a GeoJSON `bbox`: the point-in-polygon test reads it, and leaves a
 // polygon whose box does not hold the pin, so open sea costs no test. In the
 // precomputed entry `poly` comes from the caller's JSON, so it is checked
-// here, before a map exists: every ring is closed, as the test needs (it
-// throws on one that is not), and made of `[lng, lat]` pairs of finite
-// numbers, so a pin is never tested against something that is not a polygon.
+// here, before a map exists: every ring is closed, as the test needs, and
+// made of `[lng, lat]` pairs of finite numbers, so a pin is never tested
+// against something that is not a polygon.
 // One error for all of it keeps this light entry small. `[...array]` reads a
 // hole, which `every` would skip, as `undefined`, which is then refused.
 const isPair = (position: unknown) =>

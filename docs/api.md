@@ -455,6 +455,12 @@ A map with no type argument takes any `data`, and gives it back as `unknown`.
 
 Upgrading from 1.x: `data` was `any`, so write `new DottedMap<MyData>(…)` where the code reads `point.data`. `const { DottedMap } = require(…)` may replace `require(…).default`. Build a map with `new`: a class throws when it is called without, and 1.x did not. A method that is read off a map still works without it, as in `const { getSVG } = map`. `getPoints()` returns `(GridDot | Point)[]` (1.x: `Point[]`, though a dot never had `lat` or `lng`): check `point.lat !== undefined` before reading a pin's `lat`, `lng` or `data`.
 
+### Map data
+
+Map data: Natural Earth, public domain. The country outlines in `src/countries.geo.json` are [Natural Earth](https://www.naturalearthdata.com/)'s Admin 0 countries at 1:110m, version 4.1.0, as the [`world-atlas`](https://www.npmjs.com/package/world-atlas) package carries them; Bermuda and Malta, which that scale leaves out, are from its 1:50m data. `scripts/build-countries.mjs` writes the file (`node scripts/build-countries.mjs`; running it again changes nothing), keeps each country's code and name as they were, splits French Guiana (`GUF`) from France as before, and cuts the rings of Fiji and Russia at 180°.
+
+Disputed borders are Natural Earth's default view, which draws a border where the land is controlled in practice. Crimea is drawn as part of Russia (`RUS`), not Ukraine (`UKR`). Kosovo (`CS-KM`), Northern Cyprus (`CYN`), Somaliland (`SOL`), Western Sahara (`ESH`), Taiwan (`TWN`) and the West Bank (`PSE`) are each their own country, as they were. A map that needs another view of a border can draw its own countries with the `without-countries` entry.
+
 ## Security Features
 
 ### Escaped Output
@@ -587,10 +593,10 @@ The world map without the country polygons, in bytes, in the format of 1.x and i
 
 | `height`, `grid` | 1.x format | 2.0 | 2.0 gzipped |
 | --- | ---: | ---: | ---: |
-| 60, vertical | 64,429 | 5,688 | 2,234 |
-| 60, diagonal | 124,511 | 6,356 | 2,430 |
-| 200, vertical | 767,944 | 21,879 | 7,448 |
-| 200, diagonal | 1,440,881 | 25,161 | 8,294 |
+| 60, vertical | 64,429 | 5,683 | 2,235 |
+| 60, diagonal | 124,511 | 6,351 | 2,428 |
+| 200, vertical | 767,944 | 21,873 | 7,442 |
+| 200, diagonal | 1,440,881 | 25,137 | 8,291 |
 
 `getMapJSON` leaves the country polygons out, because only `avoidOuterPins` reads them and they are nearly all of the data: the world map at `height: 60` on the default grid is 6.4 KB without them and 182 KB with them. Pass `avoidOuterPins: true` to `getMapJSON` only when the app builds the map with `avoidOuterPins: true`:
 
@@ -660,12 +666,12 @@ What an app's bundle pays, with every dependency inside: the ES module entry bun
 
 | Bundle | Minified | Gzipped | Use Case |
 |--------|---------:|--------:|----------|
-| `dotted-world-map` and its dependency | 71,532 B | 47,847 B | Full functionality with countries |
-| `dotted-world-map/without-countries`, its dependency and a precomputed world map (`height: 60`) | 21,778 B | 9,384 B | Precomputed maps only |
-| The same with `robinson` imported to place a pin, and a precomputed Robinson world map (`height: 60`) | 24,027 B | 10,477 B | A precomputed map in a projection, with pins: only the projection imported is bundled |
-| The precomputed world map alone (`getMapJSON({ height: 60 })`: default grid, no polygons) | 6,356 B | 2,430 B | The data the `without-countries` entry reads (1.x format: 124,511 B) |
+| `dotted-world-map` | 67,441 B | 46,243 B | Full functionality with countries |
+| `dotted-world-map/without-countries` and a precomputed world map (`height: 60`) | 17,878 B | 8,005 B | Precomputed maps only |
+| The same with `robinson` imported to place a pin, and a precomputed Robinson world map (`height: 60`) | 20,133 B | 9,090 B | A precomputed map in a projection, with pins: only the projection imported is bundled |
+| The precomputed world map alone (`getMapJSON({ height: 60 })`: default grid, no polygons) | 6,351 B | 2,428 B | The data the `without-countries` entry reads (1.x format: 124,511 B) |
 
-The published entry files on their own, without the dependency, are 66,932 B (`index.mjs`) and 15,083 B (`without-countries.mjs`) minified. `npm run size`, which CI runs, fails when the gzipped size of a published file grows by more than 10% over `size-baseline.json`.
+The package has no runtime dependency, so the published entry files hold all of it: 67,693 B (`index.mjs`) and 15,894 B (`without-countries.mjs`) minified. `npm run size`, which CI runs, fails when the gzipped size of a published file grows by more than 10% over `size-baseline.json`.
 
 ## Performance
 

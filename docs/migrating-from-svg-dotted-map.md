@@ -38,7 +38,7 @@ For Magic UI's Dotted Map, change the import at the top of `components/magicui/d
 ## Which entry
 
 - **`dotted-world-map/svg-dotted-map`** finds land with a mask of half-degree cells made from the country outlines when the package is built, so it ships no outlines and no dependency. Its size, bundled with what it imports, is the row "`svg-dotted-map` (`createMap`, the API of svg-dotted-map) and its dependencies" of [`docs/numbers.md`](numbers.md), beside svg-dotted-map's own bundle in the comparison table there. It throws for a `countries` option.
-- **`dotted-world-map/svg-dotted-map/countries`** tests each point against the country outlines, so it takes `countries`. It is about as large as the main entry, because it ships the outlines, and it depends on `@turf/boolean-point-in-polygon`, as the main entry does. Import it only when you use `countries`.
+- **`dotted-world-map/svg-dotted-map/countries`** tests each point against the country outlines, so it takes `countries`. It is about as large as the main entry, because it ships the outlines. Import it only when you use `countries`.
 
 ## What stays the same
 

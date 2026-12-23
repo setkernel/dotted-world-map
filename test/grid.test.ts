@@ -91,8 +91,11 @@ describe("grid: 'vertical'", () => {
 // The bounding-box check that came after must give the same dots.
 // setkernel/dotted-map-next#55. The bundle holds the outlines rounded to 3
 // decimals of a degree, and each grid lost one dot on a coast by that: `gone`,
-// as `[x, y]`. It lost or gained no other: with that dot put back, the grid is
-// the recorded one.
+// as `[x, y]`.
+// setkernel/dotted-world-map#251. The outlines were rebuilt from Natural Earth
+// 4.1.0, which has no Gotland or Öland and moves a few coasts: each grid lost
+// the dots of `lost` and gained those of `gained`. It lost or gained no other:
+// with those put back and taken out, the grid is the recorded one.
 const WORLD_200 = [
   {
     grid: 'vertical',
@@ -100,6 +103,14 @@ const WORLD_200 = [
     sha256: '3e19514a4e604d332cade9dcc07b39fb54186654b7ac05df4f3d245626270228',
     // Row 30, at 146.61° W 60.70° N: Prince William Sound, Alaska.
     gone: [38, 30],
+    lost: [
+      [232, 37], // Gotland, Sweden
+      [230, 38], // Sweden's coast by Öland
+      [397, 130], // Santa Isabel, Solomon Islands
+    ],
+    gained: [
+      [65, 55], // Vancouver Island, Canada
+    ],
   },
   {
     grid: 'diagonal',
@@ -107,21 +118,38 @@ const WORLD_200 = [
     sha256: 'd74a9d04805d19518b7fce12ad459e53e38373cc022b68fd3f2df569be706557',
     // Row 126, at 60.95° W 9.46° N: the Orinoco delta, Venezuela.
     gone: [138.5, 109.11920087683926],
+    lost: [
+      [234.5, 22.516660498395403], // the Gulf of Bothnia's coast, Sweden
+      [232.5, 36.373066958946424], // Gotland, Sweden
+      [232, 37.23909236273086], // Gotland, Sweden
+      [231.5, 38.1051177665153], // Gotland, Sweden
+    ],
+    gained: [
+      [204, 75.34421012924616], // the Strait of Gibraltar
+      [164, 141.16214081686348], // the coast of Bahia, Brazil
+    ],
   },
 ] as const;
 
 describe.each(WORLD_200)(
   'The world at height 200 on a $grid grid',
-  ({ grid, dots, sha256: recorded, gone }) => {
-    it(`has the ${dots} dots it had before the bounding-box check, but one`, () => {
+  ({ grid, dots, sha256: recorded, gone, lost, gained }) => {
+    it(`has the ${dots} dots it had before the bounding-box check, but one, and the changes of the data`, () => {
       const points = cells({ height: 200, grid });
-      expect(points).toHaveLength(dots - 1);
-      // The dots are in rows from the top, and from the left in a row.
-      const next = points.findIndex(
-        ([x, y]) => y > gone[1] || (y === gone[1] && x > gone[0]),
+      expect(points).toHaveLength(dots - 1 - lost.length + gained.length);
+      const key = ([x, y]: readonly number[]) => `${x};${y}`;
+      const added = new Set(gained.map(key));
+      expect(points.filter((p) => added.has(key(p)))).toHaveLength(
+        gained.length,
       );
-      points.splice(next, 0, [...gone]);
-      expect(sha256(points)).toBe(recorded);
+      const before = [
+        ...points.filter((p) => !added.has(key(p))),
+        [...gone],
+        ...lost.map((p) => [...p]),
+      ];
+      // The dots are in rows from the top, and from the left in a row.
+      before.sort(([ax, ay], [bx, by]) => ay - by || ax - bx);
+      expect(sha256(before)).toBe(recorded);
     });
   },
 );

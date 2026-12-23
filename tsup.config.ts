@@ -34,7 +34,6 @@ export default defineConfig({
   dts: { compilerOptions: { ignoreDeprecations: '6.0' } },
   minify: true,
   clean: false,
-  external: ['@turf/boolean-point-in-polygon'],
   esbuildPlugins: [
     {
       name: 'compact-countries',
