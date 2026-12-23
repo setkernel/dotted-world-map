@@ -1,82 +1,217 @@
 name: 🚀 Release & Publish Package
 
+# Releases are automatic (setkernel/dotted-world-map#172). On each push to main:
+# 1. release-please tags and releases a release PR that was just merged, and
+#    opens or updates the one release PR: the version bump in package.json and
+#    package-lock.json, and the CHANGELOG.md entry, from the conventional
+#    commits (release-please-config.json, .release-please-manifest.json).
+# 2. The release PR gets docs/numbers.md measured again on its own build, and
+#    CI is started on its branch (a PR opened with GITHUB_TOKEN starts no other
+#    workflow, so the required checks would never run on it).
+# 3. A version whose tag exists and that npm does not have is built from that
+#    tag, checked and published with provenance through the trusted publisher
+#    bound to this file name and the `npm` environment.
+# Nothing here pushes to main: release-please writes the release PR branch and
+# creates the tag and the release through the API.
 on:
-  workflow_dispatch:
-    inputs:
-      version_type:
-        description: 'Version bump type'
-        required: true
-        default: 'patch'
-        type: choice
-        options:
-          - patch
-          - minor
-          - major
-      skip_tests:
-        description: 'Skip tests (for emergency releases)'
-        required: false
-        default: false
-        type: boolean
-      dry_run:
-        description: 'Dry run (test without creating release)'
-        required: false
-        default: false
-        type: boolean
+  push:
+    branches: [main]
 
 permissions:
   contents: read
+
+# One run at a time, in push order, so two runs never write the release PR
+# branch or publish the same version at once.
+concurrency:
+  group: release-and-publish
+  cancel-in-progress: false
 
 env:
   NODE_VERSION: '26.x'
   PUBLISH_NODE_VERSION: '24.x'
   REGISTRY_URL: 'https://registry.npmjs.org'
+  # release-please's CLI, the code googleapis/release-please-action runs,
+  # pinned to an exact version on npm.
+  RELEASE_PLEASE: 'release-please@17.13.1'
   ARTIFACT_RETENTION_DAYS: 30
 
 jobs:
-  run-pre-release-validation:
-    name: 🔍 Pre-Release Validation & Testing
+  release-please:
+    name: 🏷️ Release PR and GitHub release
     runs-on: ubuntu-latest
-    if: github.event.inputs.skip_tests != 'true'
+    if: github.ref == 'refs/heads/main'
+    # The permissions release-please-action documents: it writes the release
+    # PR branch, the tag and the release, and its `autorelease:` labels.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
     outputs:
-      current_version: ${{ steps.version.outputs.current_version }}
-      changes_count: ${{ steps.changes.outputs.changes_count }}
-      last_tag: ${{ steps.changes.outputs.last_tag }}
+      tag: ${{ steps.publish.outputs.tag }}
+      version: ${{ steps.publish.outputs.version }}
+      release_branch: ${{ steps.release_pr.outputs.branch }}
     steps:
-      - name: 📥 Checkout repository with full history
+      - name: 📥 Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 1
 
-      - name: ⚙️ Setup Node.js environment for validation
+      - name: ⚙️ Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # Tags vX.Y.Z and creates the GitHub release, with the CHANGELOG.md
+      # entry as its body, for a release PR merged into main. Does nothing
+      # otherwise.
+      - name: 🏷️ Tag and release a merged release PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          npx --yes "$RELEASE_PLEASE" github-release
+          --token "$GH_TOKEN"
+          --repo-url "$GITHUB_REPOSITORY"
+          --target-branch main
+
+      - name: 📝 Open or update the release PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          npx --yes "$RELEASE_PLEASE" release-pr
+          --token "$GH_TOKEN"
+          --repo-url "$GITHUB_REPOSITORY"
+          --target-branch main
+
+      - name: 🔎 Find the open release PR
+        id: release_pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH=$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --state open \
+            --label 'autorelease: pending' --json headRefName --jq '.[0].headRefName // ""')
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          echo "Release PR branch: ${BRANCH:-none}"
+
+      # Publishes when the version in package.json has its tag and release and
+      # npm does not have it yet: right after a release PR merges, or on the
+      # next push or re-run after a publish that failed.
+      - name: 🔎 Decide whether to publish
+        id: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v$VERSION"
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName > /dev/null 2>&1; then
+            echo "No release $TAG yet: nothing to publish."
+          elif [ -n "$(npm view "dotted-world-map@$VERSION" version 2> /dev/null)" ]; then
+            echo "dotted-world-map@$VERSION is already on npm: nothing to publish."
+          else
+            echo "Release $TAG is not on npm yet: publishing it."
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Measures docs/numbers.md again on the release PR's own build and commits
+  # it to the release PR branch, then starts CI there. CI's 📏 job fails the
+  # release PR when a byte count grew by more than 2% (setkernel/dotted-world-map#173).
+  refresh-numbers:
+    name: 📏 Refresh docs/numbers.md on the release PR
+    needs: [release-please]
+    if: needs.release-please.outputs.release_branch != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      BRANCH: ${{ needs.release-please.outputs.release_branch }}
+    steps:
+      - name: 📥 Checkout the release PR branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.release-please.outputs.release_branch }}
+
+      # release-please leaves the branch as it is when the release PR does
+      # not change. Its head is then this job's own commit, already measured
+      # and checked: measuring again would only add a commit.
+      - name: 🔎 Check whether the branch is already measured
+        id: head
+        run: |
+          if [ "$(git log -1 --format=%s)" = "chore: refresh docs/numbers.md" ]; then
+            echo "measured=true" >> "$GITHUB_OUTPUT"
+            echo "The head of $BRANCH is already the docs/numbers.md commit."
+          fi
+
+      - name: ⚙️ Setup Node.js
+        if: steps.head.outputs.measured != 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
 
-      - name: 📜 Extract current version information
-        id: version
-        run: |
-          echo "current_version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
+      - name: 📦 Install dependencies
+        if: steps.head.outputs.measured != 'true'
+        run: npm ci --ignore-scripts
 
-      - name: 🔍 Analyze changes since last release
-        id: changes
+      - name: 🔨 Build
+        if: steps.head.outputs.measured != 'true'
+        run: npm run build
+
+      # Prints the report too; the timings in it are this runner's.
+      - name: 📏 Measure
+        if: steps.head.outputs.measured != 'true'
+        run: node scripts/measure.mjs
+
+      - name: 💾 Commit docs/numbers.md to the release PR branch
+        if: steps.head.outputs.measured != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
-          if [ -z "$LAST_TAG" ]; then
-            echo "changes_count=0" >> $GITHUB_OUTPUT
-            echo "last_tag=none" >> $GITHUB_OUTPUT
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/numbers.md
+          if git diff --cached --quiet; then
+            echo "docs/numbers.md did not change."
           else
-            CHANGES=$(git log $LAST_TAG..HEAD --oneline | wc -l)
-            echo "changes_count=$CHANGES" >> $GITHUB_OUTPUT
-            echo "last_tag=$LAST_TAG" >> $GITHUB_OUTPUT
+            git commit -m "chore: refresh docs/numbers.md"
+            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
           fi
 
-      - name: 📦 Install project dependencies
+      # A push with GITHUB_TOKEN starts no workflow, so CI is started by hand
+      # on the branch's head. Its checks are reported on that commit, which is
+      # the head of the release PR, under the same names as on any PR.
+      - name: 🔄 Run CI on the release PR
+        if: steps.head.outputs.measured != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+
+  validate-release:
+    name: 🔍 Validate the tagged release
+    needs: [release-please]
+    if: needs.release-please.outputs.tag != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ needs.release-please.outputs.tag }}
+
+      - name: ⚙️ Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: 📦 Install dependencies
         run: npm ci
 
-      - name: 🧪 Execute comprehensive pre-release testing
+      - name: 🧪 Run every check CI runs
         run: |
+          echo "Validating $(git rev-parse HEAD), tag ${{ needs.release-please.outputs.tag }}"
           npm run format:check
           npm run lint
           npm run typecheck
@@ -85,151 +220,39 @@ jobs:
           npm run smoke
           npm run size
 
-      - name: 📤 Upload validated build artifacts
+      # The packed tarball holds exactly what package.json `files` publishes.
+      - name: 📦 Pack the package
+        run: npm pack --pack-destination "$RUNNER_TEMP/package"
+
+      - name: 📤 Upload the packed package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dotted-world-map-validated-artifacts-${{ github.sha }}
-          path: |
-            index.js
-            without-countries.js
-            index.d.ts
-            without-countries.d.ts
+          name: dotted-world-map-${{ needs.release-please.outputs.tag }}
+          path: ${{ runner.temp }}/package/*.tgz
           retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
-
-  create-github-release:
-    name: 🏷️ Create GitHub Release
-    needs: [run-pre-release-validation]
-    runs-on: ubuntu-latest
-    # Releases only from the default branch or a release tag, never from another branch
-    if: always() && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/tags/')) && (needs.run-pre-release-validation.result == 'success' || github.event.inputs.skip_tests == 'true')
-    permissions:
-      contents: write
-    outputs:
-      new_version: ${{ steps.version.outputs.new_version }}
-      version_without_v: ${{ steps.version.outputs.version_without_v }}
-      release_created: ${{ steps.release_flag.outputs.release_created }}
-    steps:
-      - name: 📥 Checkout repository for release creation
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: ⚙️ Setup Node.js environment for release
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-
-      - name: 📦 Install dependencies for release build
-        run: npm ci
-
-      - name: 🔧 Configure Git for automated commits
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-      - name: ⬆️ Bump package version
-        id: version
-        run: |
-          VERSION_TYPE="${{ github.event.inputs.version_type || 'patch' }}"
-          NEW_VERSION=$(npm version $VERSION_TYPE --no-git-tag-version)
-          echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
-          echo "version_without_v=${NEW_VERSION#v}" >> $GITHUB_OUTPUT
-
-      - name: 📝 Generate automated changelog
-        run: |
-          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
-          if [ -z "$LAST_TAG" ]; then
-            COMMITS=$(git log --oneline --pretty=format:"- %s" HEAD)
-          else
-            COMMITS=$(git log --oneline --pretty=format:"- %s" $LAST_TAG..HEAD)
-          fi
-          
-          cat > RELEASE_NOTES.md << EOF
-          ## What's Changed
-          
-          $COMMITS
-          
-          ## Installation
-          
-          \`\`\`bash
-          npm install dotted-world-map@${{ steps.version.outputs.version_without_v }}
-          \`\`\`
-          
-          ## Usage
-          
-          \`\`\`javascript
-          import { DottedMap } from 'dotted-world-map';
-
-          const svg = new DottedMap({ height: 60 }).getSVG();
-          \`\`\`
-          
-          **Full Changelog**: https://github.com/setkernel/dotted-world-map/compare/$LAST_TAG...${{ steps.version.outputs.new_version }}
-          EOF
-
-      - name: 🔨 Build production package for release
-        run: npm run build
-
-      - name: 💾 Commit version bump to repository
-        if: github.event.inputs.dry_run != 'true'
-        run: |
-          git add package.json package-lock.json
-          git commit -m "chore: bump version to ${{ steps.version.outputs.new_version }}"
-          git push origin main
-
-      - name: 🏷️ Create GitHub release with changelog
-        id: release
-        if: github.event.inputs.dry_run != 'true'
-        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
-        with:
-          tag: ${{ steps.version.outputs.new_version }}
-          name: ${{ steps.version.outputs.new_version }}
-          bodyFile: RELEASE_NOTES.md
-          draft: false
-          prerelease: false
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: 🚩 Set release creation status flag
-        id: release_flag
-        run: |
-          if [ "${{ github.event.inputs.dry_run }}" == "true" ]; then
-            echo "release_created=false" >> $GITHUB_OUTPUT
-          else
-            echo "release_created=true" >> $GITHUB_OUTPUT
-          fi
-
-      - name: 🧪 Display dry run preview summary
-        if: github.event.inputs.dry_run == 'true'
-        run: |
-          echo "🧪 **DRY RUN MODE - No Release Created**" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "- **Would create version**: ${{ steps.version.outputs.new_version }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Changes since last tag**: ${{ needs.run-pre-release-validation.outputs.changes_count || 'unknown' }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Last tag**: ${{ needs.run-pre-release-validation.outputs.last_tag || 'unknown' }}" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Release notes preview:**" >> $GITHUB_STEP_SUMMARY
-          cat RELEASE_NOTES.md >> $GITHUB_STEP_SUMMARY
 
   publish-to-npm:
     name: 📦 Publish Package to NPM
-    needs: [run-pre-release-validation, create-github-release]
+    needs: [release-please, validate-release]
+    if: needs.release-please.outputs.tag != ''
     runs-on: ubuntu-latest
-    # Raghav approves each publish in the npm environment; npm's trusted publisher is bound to it
+    # npm's trusted publisher is bound to this workflow's file name and to
+    # this environment: renaming either breaks publishing until it is re-bound.
     environment: npm
-    if: always() && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/tags/')) && needs.create-github-release.outputs.release_created == 'true' && (needs.run-pre-release-validation.result == 'success' || github.event.inputs.skip_tests == 'true')
     # npm trusted publishing: npm exchanges this job's OIDC token for a short-lived
     # publish token, so no NPM_TOKEN secret is stored. See .github/WORKFLOWS.md.
     permissions:
       contents: read
       id-token: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+      VERSION: ${{ needs.release-please.outputs.version }}
     steps:
-      - name: 📥 Checkout code for NPM publishing (with latest changes)
+      - name: 📥 Checkout the release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-          ref: main
+          ref: refs/tags/${{ needs.release-please.outputs.tag }}
 
       - name: ⚙️ Setup Node.js for NPM registry
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -246,67 +269,39 @@ jobs:
           fi
           echo "npm $(npm --version)"
 
-      - name: 🔄 Pull latest changes including version bump
-        run: |
-          git pull origin main
-          echo "Current version: $(node -p "require('./package.json').version")"
-
-      - name: 📦 Install dependencies for NPM publishing
-        run: npm ci
-
-      - name: ✅ Validate version synchronization
+      - name: ✅ Check the tag's version
         run: |
           PACKAGE_VERSION=$(node -p "require('./package.json').version")
-          EXPECTED_VERSION="${{ needs.create-github-release.outputs.version_without_v }}"
-          if [ "$PACKAGE_VERSION" != "$EXPECTED_VERSION" ]; then
-            echo "❌ Version mismatch: package.json has $PACKAGE_VERSION but expected $EXPECTED_VERSION"
+          echo "Publishing $(git rev-parse HEAD), tag $TAG"
+          if [ "$PACKAGE_VERSION" != "$VERSION" ]; then
+            echo "::error::package.json at $TAG has $PACKAGE_VERSION, not $VERSION"
             exit 1
           fi
-          echo "✅ Version validation passed: $PACKAGE_VERSION"
 
-      - name: 🔨 Build package for NPM deployment
-        run: npm run build
+      # No dependency's install script runs while this job can request an
+      # OIDC token. `npm publish` still runs the package's own prepack, which
+      # builds it.
+      - name: 📦 Install dependencies
+        run: npm ci --ignore-scripts
 
-      - name: 🚀 Deploy package to NPM registry
+      - name: 🚀 Publish to npm
+        id: publish
         run: npm publish --access public --provenance
-        continue-on-error: true
 
-      - name: 📊 Generate NPM deployment summary
+      - name: 📊 Summary
+        if: always()
         run: |
-          if [ "${{ job.status }}" == "success" ]; then
-            echo "🚀 **Package Published to NPM!**" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "- **Package**: dotted-world-map" >> $GITHUB_STEP_SUMMARY
-            echo "- **Version**: ${{ needs.create-github-release.outputs.version_without_v }}" >> $GITHUB_STEP_SUMMARY
-            echo "- **NPM**: https://www.npmjs.com/package/dotted-world-map" >> $GITHUB_STEP_SUMMARY
-            echo "- **Install**: \`npm install dotted-world-map\`" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ steps.publish.outcome }}" == "success" ]; then
+            {
+              echo "🚀 **dotted-world-map@$VERSION published to npm** from tag $TAG ($(git rev-parse --short HEAD))"
+              echo ""
+              echo "- **npm**: https://www.npmjs.com/package/dotted-world-map/v/$VERSION"
+              echo "- **Release**: https://github.com/${GITHUB_REPOSITORY}/releases/tag/$TAG"
+            } >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "❌ **NPM Publishing Failed**" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "- **Reason**: trusted publisher not configured on npmjs.com for this workflow, or package.json repository.url mismatch" >> $GITHUB_STEP_SUMMARY
-            echo "- **Manual Fix**: Run \`npm publish --access public --otp=YOUR_CODE\`" >> $GITHUB_STEP_SUMMARY
-          fi
-
-  send-release-notifications:
-    name: 📣 Send Release Completion Notifications
-    needs: [run-pre-release-validation, create-github-release, publish-to-npm]
-    runs-on: ubuntu-latest
-    if: always() && needs.create-github-release.outputs.release_created == 'true'
-    steps:
-      - name: 📊 Generate comprehensive release summary
-        run: |
-          echo "🎉 **Release Complete!**" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "- **Package**: dotted-world-map" >> $GITHUB_STEP_SUMMARY
-          echo "- **Version**: ${{ needs.create-github-release.outputs.new_version }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Previous Version**: ${{ needs.run-pre-release-validation.outputs.current_version || 'unknown' }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Repository**: https://github.com/setkernel/dotted-world-map" >> $GITHUB_STEP_SUMMARY
-          echo "- **Release**: https://github.com/setkernel/dotted-world-map/releases/tag/${{ needs.create-github-release.outputs.new_version }}" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          
-          # NPM Publishing Status
-          if [ "${{ needs.publish-to-npm.result }}" == "success" ]; then
-            echo "✅ **NPM Publishing**: Success" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "❌ **NPM Publishing**: Failed (may need manual publish with 2FA)" >> $GITHUB_STEP_SUMMARY
+            {
+              echo "❌ **dotted-world-map@$VERSION was not published** (publish step: ${{ steps.publish.outcome }})"
+              echo ""
+              echo "Read the step's log. Re-running this workflow publishes the tag again while npm does not have the version."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi

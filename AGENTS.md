@@ -32,13 +32,14 @@ typecheck, test:vitest:coverage, build, smoke and size. `dependencies.yml` runs 
 weekly.
 
 ## Deploy
-No app deploy; this is an npm package. Releases go out only through the
-"Release & Publish Package" workflow (`.github/workflows/release-and-publish.yml`,
-`workflow_dispatch`, owner only), which bumps the version, tags, creates the GitHub release and
-publishes to npm (npmjs.org only). It runs only from the default branch or a release tag, and
-the npm publish job waits for Raghav's approval in the `npm` environment. npm uses trusted
-publishing (OIDC), so there are no publish secrets (and nothing in Infisical). Never `npm publish`
-by hand.
+No app deploy; this is an npm package. Releases are automatic, through
+"Release & Publish Package" (`.github/workflows/release-and-publish.yml`, on each push to main).
+release-please (`release-please-config.json`, `.release-please-manifest.json`) keeps one release PR
+with the version bump and the `CHANGELOG.md` entry from the conventional commits; the release
+workflow measures `docs/numbers.md` on it and starts CI there. Merging it tags `vX.Y.Z`, creates
+the GitHub release and publishes that tag to npm (npmjs.org only) in the `npm` environment.
+npm uses trusted publishing (OIDC), so there are no publish secrets (and nothing in Infisical).
+Never `npm publish` by hand. See `.github/WORKFLOWS.md`.
 
 ## Layout
 - `src/`: library source in TypeScript; the published types are generated from it. The seven
@@ -76,7 +77,7 @@ by hand.
 - A number in the README or on the site comes from `docs/numbers.md`; run `node scripts/measure.mjs`
   again when a change moves it.
 - `size-baseline.json` changes only when a size change is meant: copy the gzip column of `npm run size`.
-- `package.json` `version` is bumped by the release workflow, not by hand.
+- `package.json` `version` is bumped by the release PR, not by hand.
 - `release-and-publish.yml` publishes to npm; change it only with the owner.
 - This repository is public: workflows run on GitHub-hosted runners (`ubuntu-latest`), never a
   self-hosted runner. Actions are pinned to a full commit SHA with the version in a comment.

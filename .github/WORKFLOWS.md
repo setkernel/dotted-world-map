@@ -1,34 +1,43 @@
 # GitHub Workflows Guide
 
-This repository uses a streamlined workflow system designed to prevent conflicts and ensure reliable releases.
+This repository has four workflows. Releases are automatic: the version, the changelog and
+the npm publish all come from the conventional commits on `main`.
 
 ## Workflow Overview
 
 ### 1. **🔄 Continuous Integration** (`ci.yml`)
-- **Trigger**: Push to main, Pull requests
+- **Trigger**: Push to main, Pull requests, and a dispatch on the release PR branch by
+  `release-and-publish.yml`
 - **Purpose**: Automated testing and quality checks
 - **Jobs**:
-  - 🧪 **Quality Assurance & Testing**: Comprehensive testing, building, and validation
+  - 🧪 **Quality Assurance & Testing**: format, lint, typecheck, tests with coverage, build, smoke,
+    size, on Node 22, 24 and 26; the site build on Node 26
+  - 📏 **Release PR byte counts against main**: on the release PR branch only. Compares its
+    `docs/numbers.md` with main's and fails when a byte count grew by more than 2%, unless the
+    release PR has the `size-increase-ok` label. Timings are printed, never compared
 - **Features**:
-  - Runs tests and builds on every push/PR
-  - Uploads build artifacts for main branch commits
-  - Ignores documentation-only changes
+  - Uploads the packed package (`npm pack`, so exactly the files `package.json` `files` publishes)
+    for main branch commits
+  - Ignores documentation-only pushes to main
 
 ### 2. **🚀 Release & Publish Package** (`release-and-publish.yml`)
-- **Trigger**: Manual workflow dispatch only
-- **Purpose**: Unified release creation and package publishing
+- **Trigger**: Push to main. There is no manual dispatch
+- **Purpose**: Keeps the release PR up to date, and tags, releases and publishes a merged one
 - **Jobs**:
-  - 🔍 **Pre-Release Validation & Testing**: Comprehensive validation before release
-  - 🏷️ **Create GitHub Release**: Version bumping and GitHub release creation
-  - 📦 **Publish Package to NPM**: Trusted publishing with provenance
-  - 📣 **Send Release Completion Notifications**: Final status reporting
-- **Features**:
-  - Version bumping (patch/minor/major)
-  - Automatic changelog generation
-  - Publishes to npm as `dotted-world-map`
-  - Dry run mode for testing
-  - Emergency skip tests option
-  - Comprehensive status reporting
+  - 🏷️ **Release PR and GitHub release**: runs release-please (the npm CLI, pinned to an exact
+    version in `RELEASE_PLEASE`; it is the code `googleapis/release-please-action` runs). It tags
+    `vX.Y.Z` and creates the GitHub release for a release PR just merged, then opens or updates the
+    one release PR. Its config is `release-please-config.json` and `.release-please-manifest.json`
+  - 📏 **Refresh docs/numbers.md on the release PR**: builds the release PR branch, runs
+    `node scripts/measure.mjs`, commits `docs/numbers.md` to the branch when it changed, then
+    dispatches `ci.yml` on the branch
+  - 🔍 **Validate the tagged release**: checks out the tag, runs every check CI runs, uploads the
+    packed package
+  - 📦 **Publish Package to NPM**: checks out the tag, checks its version and runs
+    `npm publish --access public --provenance` through the trusted publisher. A failed publish
+    fails the job and the run
+- **Nothing pushes to main**: release-please writes only the release PR branch, and creates the
+  tag and the release through the API. The workflow runs only on pushes to main, never from a tag
 
 ### 3. **🔒 Dependency Security Audit** (`dependencies.yml`)
 - **Trigger**: Weekly schedule (Mondays 9 AM UTC) + Manual
@@ -48,18 +57,23 @@ This repository uses a streamlined workflow system designed to prevent conflicts
 
 ## Usage Instructions
 
-### Normal Release Process
-1. **Go to Actions** → **🚀 Release & Publish Package**
-2. **Click "Run workflow"**
-3. **Select version type**: patch/minor/major
-4. **Optional**: Enable dry run to preview
-5. **Click "Run workflow"**
+### Release Process
+1. Merge PRs with conventional commit titles. `feat` makes a minor release, `fix` and `perf` a
+   patch, and a `!` or a `BREAKING CHANGE:` footer a major one. Other types (`docs`, `ci`,
+   `chore`, `test`, ...) release nothing and stay out of the changelog.
+2. After each push to main, the release PR (`chore: release X.Y.Z`, label `autorelease: pending`)
+   holds the version bump in `package.json` and `package-lock.json` and the new `CHANGELOG.md`
+   entry: `feat` under **Added**, `fix` under **Fixed**, `perf` under **Performance**, and breaking
+   changes under release-please's own **⚠ BREAKING CHANGES** heading.
+3. On the release PR, `docs/numbers.md` is measured again and committed, and CI runs. A byte count
+   over 2% larger than main's fails **📏 Release PR byte counts against main**. If the growth is
+   meant, add the `size-increase-ok` label and re-run that job. A size that moves a number the
+   README quotes also fails `test/numbers.test.ts` until the README is updated.
+4. The release PR is reviewed and merged like any other PR. The merge tags `vX.Y.Z`, creates the
+   GitHub release with the CHANGELOG entry as its body, and publishes that tag to npm.
 
-The workflow will:
-- 🔍 **Pre-Release Validation**: Run comprehensive tests and validation
-- 🏷️ **Create GitHub Release**: Bump version and create release with changelog
-- 📦 **Publish to NPM**: Deploy to the npm registry
-- 📣 **Send Notifications**: Provide comprehensive status reports
+If a publish fails, the run fails. Re-run it (or push again to main): the publish job runs again
+for as long as the version in `package.json` has a release and is not on npm.
 
 ### Testing Changes
 1. **Create PR** against main branch
@@ -75,28 +89,34 @@ The workflow will:
 ## Workflow Features
 
 ### Conflict Prevention
-- **No circular triggers**: Release workflow only runs manually
-- **Path ignoring**: CI skips documentation-only changes
-- **Conditional execution**: Jobs run only when needed
-- **Proper dependencies**: Jobs wait for prerequisites
+- **One release run at a time**: `release-and-publish.yml` runs in one concurrency group, in push order
+- **No loop**: a push or PR made with `GITHUB_TOKEN` starts no workflow, so the release PR
+  starts nothing by itself; the release workflow dispatches CI on it once, after the numbers commit
+- **Path ignoring**: CI skips documentation-only pushes to main
 
 ### Error Handling
-- **Graceful failures**: Jobs continue even if some steps fail
-- **Comprehensive logging**: Detailed status in GitHub Step Summary
-- **Emergency options**: Skip tests for critical fixes
-- **Dry run mode**: Test releases without creating them
+- **No hidden failures**: no step has `continue-on-error`; a failed publish fails the run
+- **Published from the tag**: the publish job builds the tagged commit, never `main` at publish time
+- **Logging**: each publish writes its result to the GitHub Step Summary
 
 ### Security
 - **No stored npm token**: npm publishing uses trusted publishing (OIDC)
-- **Access control**: Manual triggers only for releases
+- **No install scripts beside the OIDC token**: the publish job installs with `npm ci --ignore-scripts`
 - **Audit integration**: Automatic security vulnerability detection
-- **Approval required**: the npm publish job runs in the `npm` environment, which needs the owner's approval, and only from the default branch or a release tag
+- **Least permissions**: each job asks only for what it writes
 
 ## Required Secrets
 
 - **`GITHUB_TOKEN`**: Automatically provided by GitHub
 
 No npm token is needed. See [npm Trusted Publishing](#npm-trusted-publishing).
+
+## Repository settings the release flow needs (owner, once)
+- **Settings → Actions → General → Workflow permissions**: "Allow GitHub Actions to create and
+  approve pull requests", so release-please can open the release PR with `GITHUB_TOKEN`.
+- **Settings → Environments → `npm`**: no required reviewers, so a merged release PR publishes
+  without a click. The environment stays: npm's trusted publisher is bound to it.
+- A `size-increase-ok` label.
 
 ## npm Trusted Publishing
 
@@ -124,17 +144,22 @@ On npmjs.com, open **dotted-world-map → Settings → Trusted Publisher**, choo
 The workflow filename is only the file name, not the path. Renaming the workflow file or the
 environment breaks publishing until the entry on npmjs.com is updated to match.
 
-After one dispatched release publishes successfully, revoke the old npm token on npmjs.com and
-delete the `NPM_TOKEN` repository secret. Optionally, under **Publishing access**, require
-2FA and disallow tokens so only the trusted publisher can publish.
+After one release publishes successfully through the trusted publisher, revoke the old npm token
+on npmjs.com and delete the `NPM_TOKEN` repository secret. Optionally, under **Publishing access**,
+require 2FA and disallow tokens so only the trusted publisher can publish.
 
 ## Troubleshooting
+
+### No Release PR
+1. Check that commits since the last release include a `feat`, `fix` or `perf`
+2. Check the "Allow GitHub Actions to create and approve pull requests" setting
+3. Read the 🏷️ **Release PR and GitHub release** job's log
 
 ### Release Not Publishing
 1. Check the trusted publisher entry on npmjs.com matches the workflow filename (see [npm Trusted Publishing](#npm-trusted-publishing))
 2. Verify you are an owner of the `dotted-world-map` package on npm
-3. Check the run is waiting for approval in the `npm` environment
-4. Check workflow logs for detailed error messages
+3. Check whether the run waits for approval in the `npm` environment (it should not)
+4. Read the 📦 **Publish Package to NPM** job's log and summary, then re-run the workflow
 
 ### CI Failures
 1. Review test output in workflow logs
@@ -146,18 +171,19 @@ delete the `NPM_TOKEN` repository secret. Optionally, under **Publishing access*
 
 ## Best Practices
 
-1. **Use Release & Publish** for all normal releases
-2. **Enable dry run** when testing release process
-3. **Follow semantic versioning** (patch/minor/major)
-4. **Write clear commit messages** (used in changelog)
+1. **Write conventional commit titles**: they choose the version and write the changelog
+2. **Never bump the version by hand**: the release PR does it and writes the `CHANGELOG.md` entry
+3. **Never `npm publish` by hand**: only the release workflow publishes
 
 ## Migration from Old Workflows
 
-The new streamlined system replaces:
+The current system replaces:
 - ❌ `publish.yml` (had circular trigger issues)
 - ❌ `release.yml` (caused version conflicts)
+- ❌ the manual `workflow_dispatch` of `release-and-publish.yml`, which bumped the version, pushed
+  the bump to main and listed commit titles as the release notes (replaced by release-please, #172)
 - ✅ `ci.yml` → **🔄 Continuous Integration** (clean CI/CD)
-- ✅ `release-and-publish.yml` → **🚀 Release & Publish Package** (unified process)
+- ✅ `release-and-publish.yml` → **🚀 Release & Publish Package** (release PR, tag, release, publish)
 - ✅ `dependencies.yml` → **🔒 Dependency Security Audit** (weekly audit)
 - ✅ `pages.yml` → **🌐 Site** (builds and deploys dotted-world-map.com)
 - ❌ `emergency-publish.yml` (removed: every publish goes through the reviewed release workflow)
@@ -168,7 +194,7 @@ For a complete visual representation of workflow dependencies and job flows, see
 - 📊 **[Workflow Architecture Diagram](.github/WORKFLOW_DIAGRAM.md)**
 
 ### Key Architecture Benefits:
-- ✅ **No Circular Dependencies**: Each workflow is properly isolated
+- ✅ **No Circular Dependencies**: the release workflow dispatches CI once per release PR update, and CI starts nothing
 - ✅ **Clear Job Dependencies**: Sequential execution with proper `needs:` chains
-- ✅ **Single Publish Path**: Only the release workflow publishes, behind the `npm` environment
-- ✅ **Manual Release Control**: Prevents accidental version bumps
+- ✅ **Single Publish Path**: Only the release workflow publishes, from the release tag
+- ✅ **Reviewed Releases**: a release happens only when a reviewed release PR merges
