@@ -25,6 +25,7 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath, URLSearchParams } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { DottedMap, getMapJSON } from 'dotted-world-map';
+import { DATA_CREDIT, missingCredit } from './data-credit.ts';
 
 const SITE = new URL('../site/', import.meta.url);
 const PAGES_SRC = new URL('pages/', SITE);
@@ -715,9 +716,9 @@ const FILES = [
   ['hexagon', 'light', '#1b1a17', 'Hexagons, for a light background'],
   ['hexagon', 'dark', '#e9e6df', 'Hexagons, for a dark background'],
 ];
-// The licence of the files (decision D7 on setkernel/dotted-world-map#86).
-const LICENCE =
-  '<p class="licence">Free to use for any purpose: the country outlines come from <a href="https://github.com/johan/world.geo.json">world.geo.json</a>, which is in the public domain under its Unlicense.</p>';
+// The licence of the files (decision D7 on setkernel/dotted-world-map#86 and
+// #206): the outlines are Natural Earth's (scripts/build-countries.mjs).
+const LICENCE = `<p class="licence">${DATA_CREDIT}: free to use for any purpose. The country outlines come from <a href="https://www.naturalearthdata.com/">Natural Earth</a>, with its default borders for disputed areas.</p>`;
 const features = JSON.parse(
   readFileSync(new URL('../src/countries.geo.json', import.meta.url), 'utf8'),
 ).features;
@@ -1008,7 +1009,7 @@ writeFileSync(
 - [Quick start](${ORIGIN}/#quick-start): install, draw a map with pins and get it back as an SVG string
 - [Options](${ORIGIN}/#playground): every option of the map, getSVG() and addPin(), drawn live, with the code that draws it
 - [Full documentation](${ORIGIN}/llms-full.txt): the quick start, every option, the framework recipes and the pages on moving from another library as one Markdown file
-- [Country maps](${ORIGIN}${INDEX[1]}): a dotted map of each of ${countries.length} countries, as SVG files to download, with the code that draws it
+- [Country maps](${ORIGIN}${INDEX[1]}): a dotted map of each of ${countries.length} countries, as SVG files to download, with the code that draws it. ${DATA_CREDIT}.
 - [Recipes](${REPO}#recipes): plain HTML, React, Vue, Svelte, Astro, Next.js, Node.js, an edge function, precomputed maps, pins, one country, highlighted countries and dark mode
 - [Questions](${ORIGIN}/#questions): what it is, frameworks, servers and edge functions, pins, licence
 
@@ -1185,6 +1186,8 @@ const rows = PAGES.map((file) => {
         .href ?? '',
   };
   const check = (ok, message) => ok || problems.push(`${file}: ${message}`);
+  const credit = missingCredit(html);
+  check(!credit, credit);
   check(
     all.find((t) => t.name === 'html')?.attrs.lang === 'en',
     'no lang="en"',
