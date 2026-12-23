@@ -660,12 +660,12 @@ What an app's bundle pays, with every dependency inside: the ES module entry bun
 
 | Bundle | Minified | Gzipped | Use Case |
 |--------|---------:|--------:|----------|
-| `dotted-world-map` and its dependency | 71,532 B | 47,847 B | Full functionality with countries |
-| `dotted-world-map/without-countries`, its dependency and a precomputed world map (`height: 60`) | 21,778 B | 9,384 B | Precomputed maps only |
-| The same with `robinson` imported to place a pin, and a precomputed Robinson world map (`height: 60`) | 24,027 B | 10,477 B | A precomputed map in a projection, with pins: only the projection imported is bundled |
+| `dotted-world-map` | 67,661 B | 46,415 B | Full functionality with countries |
+| `dotted-world-map/without-countries` and a precomputed world map (`height: 60`) | 17,883 B | 8,006 B | Precomputed maps only |
+| The same with `robinson` imported to place a pin, and a precomputed Robinson world map (`height: 60`) | 20,133 B | 9,090 B | A precomputed map in a projection, with pins: only the projection imported is bundled |
 | The precomputed world map alone (`getMapJSON({ height: 60 })`: default grid, no polygons) | 6,356 B | 2,430 B | The data the `without-countries` entry reads (1.x format: 124,511 B) |
 
-The published entry files on their own, without the dependency, are 66,932 B (`index.mjs`) and 15,083 B (`without-countries.mjs`) minified. `npm run size`, which CI runs, fails when the gzipped size of a published file grows by more than 10% over `size-baseline.json`.
+The package has no runtime dependency, so the published entry files hold all of it: 67,693 B (`index.mjs`) and 15,894 B (`without-countries.mjs`) minified. `npm run size`, which CI runs, fails when the gzipped size of a published file grows by more than 10% over `size-baseline.json`.
 
 ## Performance
 
