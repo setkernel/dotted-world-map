@@ -4,6 +4,7 @@
   "bootstrap-sha": "ab6ee693ea951e9708f1c64f364f3ac3db437244",
   "include-component-in-tag": false,
   "include-v-in-tag": true,
+  "always-update": true,
   "pull-request-title-pattern": "chore: release ${version}",
   "changelog-sections": [
     { "type": "feat", "section": "Added" },

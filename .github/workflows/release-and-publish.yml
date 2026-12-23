@@ -133,9 +133,10 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.release-please.outputs.release_branch }}
 
-      # release-please leaves the branch as it is when the release PR does
-      # not change. Its head is then this job's own commit, already measured
-      # and checked: measuring again would only add a commit.
+      # "always-update" in release-please-config.json makes release-please
+      # rebuild the branch from main on each push, so its head is not this
+      # job's commit. This guard only stops a second numbers commit if the
+      # branch was left as it was.
       - name: 🔎 Check whether the branch is already measured
         id: head
         run: |
