@@ -77,6 +77,13 @@ Never `npm publish` by hand. See `.github/WORKFLOWS.md`.
 - A number in the README or on the site comes from `docs/numbers.md`; run `node scripts/measure.mjs`
   again when a change moves it.
 - `size-baseline.json` changes only when a size change is meant: copy the gzip column of `npm run size`.
+- `typescript` stays on 6.0.x (#250). TypeScript 7 (tried 7.1.2) ships no JavaScript compiler
+  API, and three things here need it: `typescript-eslint` (8.77.0, the newest, declares
+  `typescript <6.1.0` and throws "typescript-eslint does not support TS 7.0." on load, so
+  `npm run lint` fails), tsup's type build (8.5.1 fails in rollup-plugin-dts with "Cannot read
+  properties of undefined (reading 'useCaseSensitiveFileNames')"; 9.0.0 asks for
+  `@typescript/typescript6`) and the tests that call `ts.transpileModule`. Move to 7 when
+  typescript-eslint supports it.
 - `package.json` `version` is bumped by the release PR, not by hand.
 - `release-and-publish.yml` publishes to npm; change it only with the owner.
 - This repository is public: workflows run on GitHub-hosted runners (`ubuntu-latest`), never a
