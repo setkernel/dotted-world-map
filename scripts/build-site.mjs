@@ -248,6 +248,7 @@ const GUIDES = [
   'astro',
   'tooltips',
   'webgl-globe',
+  'wordpress',
   'compare',
   'migrate/dotted-map',
   'migrate/svg-dotted-map',
