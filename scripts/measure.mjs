@@ -484,6 +484,84 @@ const frameTimes = async (entries, work) => {
   }
 };
 
+// `node scripts/measure.mjs --compare <before.md> <after.md>` measures
+// nothing: it reads two reports this script wrote, names each byte count of
+// this package that grew by more than GROWTH_LIMIT and exits 1 when one did.
+// Timings vary by machine, so it prints them and never fails on them. The
+// release PR runs it against the docs/numbers.md of main.
+const GROWTH_LIMIT = 0.02;
+// Each cell of this package's tables, keyed by section, row and column: a
+// byte count, or a timing. The alternatives table keeps only our column.
+const reportCells = (markdown) => {
+  const cells = new Map();
+  let heading = '';
+  let head = null;
+  for (const line of markdown.split('\n')) {
+    if (line.startsWith('#')) heading = line.replace(/^#+\s*/, '');
+    if (!line.startsWith('|')) {
+      head = null;
+      continue;
+    }
+    const row = line
+      .slice(1, -1)
+      .split('|')
+      .map((cell) => cell.trim());
+    if (!head) {
+      head = row.map((name) => (name.endsWith('(ours)') ? 'ours' : name));
+      continue;
+    }
+    if (row.every((cell) => /^-*:?$/.test(cell))) continue;
+    const ourColumn = head.indexOf('ours');
+    row.forEach((value, i) => {
+      if (i === 0 || (ourColumn > 0 && i !== ourColumn)) return;
+      const key = `${heading} › ${row[0]} › ${head[i]}`;
+      if (/^\d+(\.\d+)? ms$/.test(value)) {
+        cells.set(key, { timing: value });
+      } else if (
+        /^\d+$/.test(value) &&
+        /bytes|gzip|brotli/.test(`${row[0]} ${head[i]}`)
+      ) {
+        cells.set(key, { bytes: Number(value) });
+      }
+    });
+  }
+  return cells;
+};
+const compareReports = (beforeFile, afterFile) => {
+  const before = reportCells(readFileSync(beforeFile, 'utf8'));
+  const after = reportCells(readFileSync(afterFile, 'utf8'));
+  const grown = [];
+  for (const [key, cell] of after) {
+    const old = before.get(key);
+    if (cell.timing) {
+      console.log(
+        `timing, not compared: ${key}: ${old?.timing ?? 'new'} → ${cell.timing}`,
+      );
+    } else if (old?.bytes === undefined) {
+      console.log(`new row, not compared: ${key}: ${cell.bytes}`);
+    } else if (cell.bytes > old.bytes * (1 + GROWTH_LIMIT)) {
+      const growth = ((cell.bytes / old.bytes - 1) * 100).toFixed(1);
+      grown.push(`${key}: ${old.bytes} → ${cell.bytes} (+${growth}%)`);
+    }
+  }
+  for (const line of grown) {
+    console.error(`grew over ${GROWTH_LIMIT * 100}%: ${line}`);
+  }
+  if (!grown.length) {
+    console.log(`no byte count grew over ${GROWTH_LIMIT * 100}%`);
+  }
+  return grown.length ? 1 : 0;
+};
+if (process.argv[2] === '--compare') {
+  if (process.argv.length !== 5) {
+    console.error(
+      'usage: node scripts/measure.mjs --compare <before.md> <after.md>',
+    );
+    process.exit(2);
+  }
+  process.exit(compareReports(process.argv[3], process.argv[4]));
+}
+
 const work = mkdtempSync(join(tmpdir(), 'dotted-world-map-measure-'));
 let ours;
 const alternatives = [];
