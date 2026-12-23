@@ -165,20 +165,34 @@ jobs:
         if: steps.head.outputs.measured != 'true'
         run: node scripts/measure.mjs
 
-      - name: 💾 Commit docs/numbers.md to the release PR branch
+      # No token here: npm ci, the build and the measuring ran dependency code in this checkout.
+      - name: 💾 Commit docs/numbers.md
+        id: commit
         if: steps.head.outputs.measured != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/numbers.md
           if git diff --cached --quiet; then
             echo "docs/numbers.md did not change."
           else
-            git commit -m "chore: refresh docs/numbers.md"
-            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
+            git -c core.hooksPath=/dev/null \
+              -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "chore: refresh docs/numbers.md"
+            echo "made=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # The token goes only to this push: an auth header scoped to this server, an explicit
+      # remote URL and no hooks, so nothing left in .git can see it (setkernel/dotted-world-map#227).
+      - name: ⬆️ Push it to the release PR branch
+        if: steps.commit.outputs.made == 'true'
+        env:
+          PUSH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          AUTH=$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$AUTH"
+          git -c core.hooksPath=/dev/null \
+            -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic $AUTH" \
+            push "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
 
       # A push with GITHUB_TOKEN starts no workflow, so CI is started by hand
       # on the branch's head. Its checks are reported on that commit, which is
