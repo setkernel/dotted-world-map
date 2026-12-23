@@ -3,7 +3,7 @@
 // string. It needs no DOM and no GPU, so it draws on the server, at the edge,
 // into a file or an `<img>`. `spin` turns one in the browser by drawing it
 // again on each frame.
-import inside from '@turf/boolean-point-in-polygon';
+import inside from '../point-in-polygon';
 import { getWorld } from '../outlines';
 
 export { spin } from './spin';

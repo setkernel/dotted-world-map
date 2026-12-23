@@ -1,15 +1,15 @@
 // The cache of computed grids: at most 16, the least recently used one goes
 // first, `clearCache()` empties it, and `getMapJSON` shares it.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import inside from '@turf/boolean-point-in-polygon';
+import inside from '../src/point-in-polygon.js';
 import DottedMap, { clearCache, getMapJSON } from '../src/with-countries.js';
 import type { Settings } from '../src/with-countries.js';
 
 // Computing a grid runs one point-in-polygon test for each cell, and a grid
 // from the cache runs none: the calls tell the two apart, with no timing.
-vi.mock('@turf/boolean-point-in-polygon', async (importOriginal) => {
+vi.mock('../src/point-in-polygon.js', async (importOriginal) => {
   const original =
-    await importOriginal<typeof import('@turf/boolean-point-in-polygon')>();
+    await importOriginal<typeof import('../src/point-in-polygon.js')>();
   return { ...original, default: vi.fn(original.default) };
 });
 

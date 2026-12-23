@@ -164,9 +164,6 @@
     "README.md",
     "LICENSE"
   ],
-  "dependencies": {
-    "@turf/boolean-point-in-polygon": "7.4.0"
-  },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "20.19.43",

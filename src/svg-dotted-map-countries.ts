@@ -2,7 +2,7 @@
 // `dotted-world-map/svg-dotted-map`, with the country outlines. It takes
 // svg-dotted-map's `countries` option, and tests each point against the
 // outlines instead of the half-degree land mask.
-import inside from '@turf/boolean-point-in-polygon';
+import inside from './point-in-polygon';
 import { createMapFor } from './create-map';
 import { getWorld, lngSpan } from './outlines';
 // The types come from the other entry, so that the build writes them there

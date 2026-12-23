@@ -1,4 +1,4 @@
-import inside from '@turf/boolean-point-in-polygon';
+import inside from './point-in-polygon';
 import compactCountries from './countries';
 import { getWorld, lngSpan } from './outlines';
 import type { CountryFeature, FeatureCollection } from './outlines';

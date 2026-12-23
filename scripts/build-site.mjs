@@ -87,10 +87,10 @@ cpSync(SITE, OUT, {
 });
 
 // The playground (app.js) runs the built ESM entries, the main one and the
-// globe, which import packages by name, so the page gets an import map to
-// copies of them in lib/. Its WebGL globe mode (globe.js) and the WebGL globe
-// guide run the webgl entry, which imports nothing. The interactive entry is
-// there too, for the playground and the guide pages.
+// globe, which the page imports by name, so it gets an import map to copies
+// of them in lib/. The entries themselves import nothing. Its WebGL globe mode
+// (globe.js) and the WebGL globe guide run the webgl entry. The interactive
+// entry is there too, for the playground and the guide pages.
 const IMPORTS = {
   'dotted-world-map': './lib/dotted-world-map.js',
   'dotted-world-map/interactive': './lib/interactive.js',
@@ -113,19 +113,6 @@ cpSync(
   new URL('../webgl.mjs', import.meta.url),
   new URL('lib/dotted-world-map-webgl.js', OUT),
 );
-for (const name of [
-  '@turf/boolean-point-in-polygon',
-  '@turf/invariant',
-  '@turf/helpers',
-  'point-in-polygon-hao',
-  'robust-predicates',
-]) {
-  const entry = import.meta.resolve(name);
-  const dir = `/node_modules/${name}/`;
-  const root = entry.slice(0, entry.lastIndexOf(dir) + dir.length);
-  cpSync(new URL(root), new URL(`lib/${name}/`, OUT), { recursive: true });
-  IMPORTS[name] = `./lib/${name}/${entry.slice(root.length)}`;
-}
 
 // The questions people ask a search or answer engine. One source for the
 // visible FAQ, the FAQPage JSON-LD and llms.txt, so the three always agree.

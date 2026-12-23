@@ -5,7 +5,7 @@
 // value in its place, so the bundle has neither the GeoJSON, this encoder nor
 // the point-in-polygon test. Import only the default export and the types from
 // it: the build keeps nothing else.
-import inside from '@turf/boolean-point-in-polygon';
+import inside from './point-in-polygon';
 import geojson from './countries.geo.json';
 
 export interface CompactLand {
