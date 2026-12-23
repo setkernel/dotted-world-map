@@ -10,6 +10,7 @@ import type {
   Point,
   Region,
 } from './svg-dotted-map';
+import { eastOf, onSpan } from './projection';
 
 /**
  * The land to draw: is a point on it, and for `countries` their box, the
@@ -75,7 +76,11 @@ export const createMapFor = (
       max: Math.min(region.lat.max, 85),
     };
     const [X_MIN, Y_MIN] = toWebMercator(region.lng.min, lat.min);
-    const [X_MAX, Y_MAX] = toWebMercator(region.lng.max, lat.max);
+    // A region that crosses the 180th meridian runs east past 180°, and a
+    // cell's longitude past 180° is tested 360° to the west.
+    const east = eastOf(region);
+    const crosses = east !== region.lng.max;
+    const [X_MAX, Y_MAX] = toWebMercator(east, lat.max);
     const X_RANGE = X_MAX - X_MIN;
     const Y_RANGE = Y_MAX - Y_MIN;
 
@@ -91,10 +96,12 @@ export const createMapFor = (
           (gridX / width) * X_RANGE + X_MIN,
           Y_MAX - (gridY / height) * Y_RANGE,
         );
-        if (land.isLand(lng, lat)) points.push({ x: gridX, y: gridY });
+        if (land.isLand(crosses && lng > 180 ? lng - 360 : lng, lat)) {
+          points.push({ x: gridX, y: gridY });
+        }
       }
     }
-    return { points, X_MIN, Y_MAX, X_RANGE, Y_RANGE };
+    return { points, region, X_MIN, Y_MAX, X_RANGE, Y_RANGE };
   };
 
   return (options) => {
@@ -140,6 +147,9 @@ export const createMapFor = (
       cachedKey = key;
     }
     const { points, X_MIN, Y_MAX, X_RANGE, Y_RANGE } = cachedMap;
+    // The region the grid was laid out on: the countries' box when none was
+    // given.
+    const drawn = cachedMap.region;
 
     const margin = radius * 1.25;
     const widthRange = width - 2 * margin;
@@ -151,7 +161,7 @@ export const createMapFor = (
       addMarkers: (markers) =>
         markers.map((marker) => {
           const { lat, lng, ...markerData } = marker;
-          const [x, y] = toWebMercator(lng, lat);
+          const [x, y] = toWebMercator(onSpan(lng, drawn), lat);
           const col = Math.round(((x - X_MIN) / X_RANGE) * (columns - 1));
           const row = Math.round(((Y_MAX - y) / Y_RANGE) * (rows - 1));
           return {

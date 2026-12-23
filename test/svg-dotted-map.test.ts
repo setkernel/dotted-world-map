@@ -18,6 +18,7 @@ import { createMap } from '../src/svg-dotted-map.js';
 import type { CreateMapOptions, Point } from '../src/svg-dotted-map.js';
 import { createMap as createMapWithCountries } from '../src/svg-dotted-map-countries.js';
 import recorded from './fixtures/svg-dotted-map-2.1.0.json';
+import DottedMap from '../src/with-countries.js';
 
 // svg-dotted-map's grid for these options: its rows, columns and the place
 // of each cell.
@@ -400,5 +401,63 @@ describe('code written for svg-dotted-map, with only the import changed', () => 
     );
     const map = createMapWithCountries(recorded.cases[0].options);
     expect(svg.children).toHaveLength(map.points.length + 4);
+  });
+});
+
+// Russia and Fiji cross the 180th meridian (#198): the /countries entry picks
+// the box the main entry picks, and both entries draw a crossing region.
+describe('createMap across the 180th meridian', () => {
+  const options = { width: 100, height: 40, mapSamples: 3000 };
+
+  it.each(['RUS', 'FJI'])(
+    'gives %s the box of the main entry',
+    (country) => {
+      const { region } = new DottedMap({ countries: [country], height: 10 })
+        .image;
+      expect(region.lng.min).toBeGreaterThan(region.lng.max);
+      const own = createMapWithCountries({ ...options, countries: [country] });
+      const given = createMapWithCountries({
+        ...options,
+        countries: [country],
+        region,
+      });
+      expect(own.points.length).toBeGreaterThan(50);
+      expect(own.points).toEqual(given.points);
+      const marker = [{ lat: -17.8, lng: 178 }];
+      expect(own.addMarkers(marker)).toEqual(given.addMarkers(marker));
+    },
+  );
+
+  it('draws Chukotka at the east end of Russia', () => {
+    const russia = createMapWithCountries({ ...options, countries: ['RUS'] });
+    const [anadyr, uelen] = russia.addMarkers([
+      { lat: 64.73, lng: 177.5 },
+      { lat: 66.16, lng: -169.84 },
+    ]);
+    expect(anadyr.x).toBeGreaterThan(90);
+    expect(uelen.x).toBeGreaterThan(anadyr.x);
+    expect(uelen.x).toBeLessThanOrEqual(100);
+    expect(Math.max(...russia.points.map(({ x }) => x))).toBeGreaterThan(98);
+  });
+
+  it.each([
+    ['dotted-world-map/svg-dotted-map', createMap],
+    ['dotted-world-map/svg-dotted-map/countries', createMapWithCountries],
+  ])('%s draws a region from 160°E to 160°W', (_name, create) => {
+    const map = create({
+      ...options,
+      region: { lat: { min: 60, max: 72 }, lng: { min: 160, max: -160 } },
+    });
+    const xs = map.points.map(({ x }) => x);
+    // Land on both sides of 180°: Chukotka west of it, then Alaska.
+    expect(xs.filter((x) => x < 40).length).toBeGreaterThan(20);
+    expect(xs.filter((x) => x > 60).length).toBeGreaterThan(20);
+    const [west, east] = map.addMarkers([
+      { lat: 66, lng: 179.9 },
+      { lat: 66, lng: -179.9 },
+    ]);
+    expect(east.y).toBe(west.y);
+    expect(Math.abs(east.x - west.x)).toBeLessThan(2);
+    expect(Math.abs(west.x - 50)).toBeLessThan(2);
   });
 });

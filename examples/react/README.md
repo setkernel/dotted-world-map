@@ -88,3 +88,34 @@ An arc that draws itself from one pin to another needs no animation library: the
 ## Where the registry file comes from
 
 `https://dotted-world-map.com/r/dotted-map.json` is built from `dotted-map.tsx` by the site build (`npm run build && npm run site`, in `scripts/build-site.mjs`), so the file that the command installs is the file in this folder.
+
+## WorldMap: Aceternity's World Map, with arcs on the cities
+
+[`world-map.tsx`](world-map.tsx) is a drop-in for Aceternity's World Map. It takes the same props and draws an animated arc for each of `dots`, but the arcs are the library's `addArc`, so each one ends on its city.
+
+It is not in the shadcn registry and not on the site yet: it calls `addArc`, which no published release of `dotted-world-map` has (2.0.1 does not). Copy the file into your project, with the library built from the default branch, until a release ships `addArc`; that release will add the registry item.
+
+```tsx
+import { WorldMap } from '@/components/ui/world-map';
+
+<WorldMap
+  className="text-neutral-300 dark:text-neutral-700"
+  lineColor="#0ea5e9"
+  dots={[
+    {
+      start: { lat: 51.5074, lng: -0.1278 },
+      end: { lat: 40.7128, lng: -74.006 },
+    },
+  ]}
+/>;
+```
+
+| Prop | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `dots` | `{ start, end }[]` | Aceternity's six example arcs | Each `start` and `end` is `{ lat, lng, label? }`. `label` is accepted and not drawn. |
+| `lineColor` | CSS colour | `'#0ea5e9'` | The colour of the arcs and the pins at their ends. It goes unchecked into a CSS custom property, so pass only a value you control. |
+| `className` | `string` | none | The class of the `<svg>`: its size, and the dots' colour as a text colour. |
+| `title` | `string` | none | The map's name for a screen reader; without it the map is hidden from them. |
+| `height` | `number` | `60` | The number of rows of dots. |
+
+The animation is a CSS `<style>` inside the SVG, and it stops under `prefers-reduced-motion`. The dots are in `currentColor`, so the light and dark themes come from Tailwind's `dark:` classes: no `motion`, no `next-themes`, no hooks and no `"use client"`.

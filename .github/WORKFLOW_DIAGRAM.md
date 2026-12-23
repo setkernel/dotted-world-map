@@ -10,6 +10,8 @@ graph TD
     SCHEDULE[Monday 9 AM UTC] --> DEPS
     MANUAL_RELEASE[Manual: Release & Publish] --> RELEASE
     MANUAL_DEPS[Manual: Dependencies] --> DEPS
+    PUSH_SITE[Push to main touching the site or src] --> SITE
+    MANUAL_SITE[Manual: Site] --> SITE
     
     %% CI Workflow
     subgraph CI ["🔄 Continuous Integration"]
@@ -20,7 +22,7 @@ graph TD
     subgraph RELEASE ["🚀 Release & Publish Package"]
         REL_VALIDATION[🔍 Pre-Release Validation & Testing]
         REL_CREATE[🏷️ Create GitHub Release]
-        REL_PUBLISH[📦 Publish Package to Registries]
+        REL_PUBLISH[📦 Publish Package to NPM]
         REL_NOTIFY[📣 Send Release Completion Notifications]
         
         REL_VALIDATION --> REL_CREATE
@@ -29,23 +31,27 @@ graph TD
     end
     
     %% Dependencies Workflow
-    subgraph DEPS ["🔒 Dependency Security & Updates"]
+    subgraph DEPS ["🔒 Dependency Security Audit"]
         DEPS_AUDIT[🔒 Security Vulnerability Audit]
-        DEPS_UPDATE[🔄 Update Outdated Dependencies]
+    end
+    
+    %% Site Workflow
+    subgraph SITE ["🌐 Site"]
+        SITE_BUILD[🔨 Build the site]
+        SITE_DEPLOY[🚀 Deploy to GitHub Pages]
         
-        DEPS_AUDIT --> DEPS_UPDATE
+        SITE_BUILD --> SITE_DEPLOY
     end
     
     %% External Dependencies
     NPM_REGISTRY[(NPM Registry)]
     GITHUB_RELEASES[(GitHub Releases)]
+    GITHUB_PAGES[(GitHub Pages)]
     
     %% Workflow Dependencies
     REL_PUBLISH --> NPM_REGISTRY
     REL_CREATE --> GITHUB_RELEASES
-    
-    %% Conditional Dependencies
-    DEPS_UPDATE -.->|Creates PR| CI
+    SITE_DEPLOY --> GITHUB_PAGES
     
     %% Styling
     classDef workflow fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
@@ -53,10 +59,10 @@ graph TD
     classDef external fill:#e8f5e8,stroke:#2e7d32,stroke-width:2px
     classDef trigger fill:#fff3e0,stroke:#f57c00,stroke-width:2px
     
-    class CI,RELEASE,DEPS workflow
-    class CI_QA,REL_VALIDATION,REL_CREATE,REL_PUBLISH,REL_NOTIFY,DEPS_AUDIT,DEPS_UPDATE job
-    class NPM_REGISTRY,GITHUB_RELEASES external
-    class PUSH,PR,SCHEDULE,MANUAL_RELEASE,MANUAL_DEPS trigger
+    class CI,RELEASE,DEPS,SITE workflow
+    class CI_QA,REL_VALIDATION,REL_CREATE,REL_PUBLISH,REL_NOTIFY,DEPS_AUDIT,SITE_BUILD,SITE_DEPLOY job
+    class NPM_REGISTRY,GITHUB_RELEASES,GITHUB_PAGES external
+    class PUSH,PR,SCHEDULE,MANUAL_RELEASE,MANUAL_DEPS,PUSH_SITE,MANUAL_SITE trigger
 ```
 
 ## Workflow Trigger Analysis
@@ -102,23 +108,16 @@ graph TD
     REL_VALIDATION --> REL_CREATE
     REL_CREATE --> DRY_RUN{Dry Run Mode?}
     
-    DRY_RUN -->|No| REL_PUBLISH[📦 Publish to Registries]
+    DRY_RUN -->|No| REL_PUBLISH[📦 Publish to NPM]
     DRY_RUN -->|Yes| REL_NOTIFY[📣 Send Notifications]
     
     REL_PUBLISH --> REL_NOTIFY
     
-    %% Publishing
-    REL_PUBLISH --> NPM[📦 Publish to NPM]
-    
-    NPM --> REL_NOTIFY
-    
     classDef job fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
     classDef decision fill:#fff3e0,stroke:#f57c00,stroke-width:2px
-    classDef parallel fill:#e8f5e8,stroke:#2e7d32,stroke-width:2px
     
     class REL_VALIDATION,REL_CREATE,REL_PUBLISH,REL_NOTIFY job
     class VALIDATE,DRY_RUN decision
-    class NPM parallel
 ```
 
 ## Workflow Isolation Analysis
@@ -132,6 +131,7 @@ graph TD
         CI_ISOLATED[🔄 CI: Runs on push/PR only]
         REL_ISOLATED[🚀 Release: Manual trigger only]
         DEPS_ISOLATED[🔒 Dependencies: Schedule/Manual only]
+        SITE_ISOLATED[🌐 Site: Push to main/Manual only]
     end
     
     %% No cross-workflow job dependencies
@@ -148,7 +148,7 @@ graph TD
     classDef isolated fill:#e8f5e8,stroke:#2e7d32,stroke-width:2px
     classDef external fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
     
-    class CI_ISOLATED,REL_ISOLATED,DEPS_ISOLATED isolated
+    class CI_ISOLATED,REL_ISOLATED,DEPS_ISOLATED,SITE_ISOLATED isolated
     class GITHUB_RELEASES,PUBLISH_WEBHOOK external
 ```
 
@@ -158,11 +158,12 @@ graph TD
 
 1. **CI Workflow**: Only triggered by push/PR, never triggers other workflows
 2. **Release Workflow**: Manual only, creates release but doesn't trigger itself
-3. **Dependencies Workflow**: Schedule/Manual only, creates PRs that trigger CI
+3. **Dependencies Workflow**: Schedule/Manual only, audits and changes nothing
+4. **Site Workflow**: Push to main or Manual, deploys to GitHub Pages and triggers nothing
 
 ### ✅ GitHub Actions Compliance
 
-1. **Release Creation**: Uses `ncipollo/release-action@v1` with proper permissions
+1. **Release Creation**: Uses `ncipollo/release-action`, pinned to a commit SHA, with proper permissions
 2. **Permissions**: `contents: write` permission added for release creation
 3. **Token Management**: Uses `GITHUB_TOKEN` for authentication
 4. **Output Handling**: Correctly manages action outputs and job dependencies
@@ -171,8 +172,7 @@ graph TD
 
 1. **Sequential jobs**: Each job waits for prerequisites using `needs:`
 2. **Conditional execution**: Jobs run only when conditions are met
-3. **Parallel execution**: Publishing happens in parallel to different registries
-4. **Single publish path**: npm publishing waits for approval in the `npm` environment
+3. **Single publish path**: npm publishing waits for approval in the `npm` environment
 
 ### ✅ Clean Trigger Design
 
@@ -187,6 +187,7 @@ The workflow architecture is **conflict-free** and **dependency-safe**:
 
 - 🔄 **CI**: Isolated testing and quality checks
 - 🚀 **Release**: Manual, comprehensive release pipeline
-- 🔒 **Dependencies**: Automated security and updates  
+- 🔒 **Dependencies**: Weekly security audit
+- 🌐 **Site**: Builds and deploys dotted-world-map.com
 
 All workflows operate independently with clear boundaries and no circular dependencies.

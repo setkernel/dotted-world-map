@@ -5,7 +5,7 @@ A small JavaScript library that draws the world, a region or any country as an S
 [![npm version](https://img.shields.io/npm/v/dotted-world-map)](https://www.npmjs.com/package/dotted-world-map)
 [![CI](https://github.com/setkernel/dotted-world-map/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/setkernel/dotted-world-map/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/npm/l/dotted-world-map)](https://github.com/setkernel/dotted-world-map/blob/main/LICENSE)
-[![Bundle size: 46,444 B gzipped](https://img.shields.io/badge/bundle%2C%20gzipped-46%2C444%20B-blue)](https://github.com/setkernel/dotted-world-map/blob/main/docs/numbers.md)
+[![Bundle size: 46,243 B gzipped](https://img.shields.io/badge/bundle%2C%20gzipped-46%2C243%20B-blue)](https://github.com/setkernel/dotted-world-map/blob/main/docs/numbers.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/setkernel/dotted-world-map/main/images/world-pins-circle-dark.svg" />
@@ -276,7 +276,7 @@ import world from './world.json' with { type: 'json' };
 const svg = new DottedMap({ map: world }).getSVG({ title: 'World map' });
 ```
 
-Bundled with its dependencies and this map, it is 8,025 bytes gzipped, against 46,444 bytes for the main entry. The map's settings are fixed when it is computed; pins and every `getSVG()` option still work. If the map uses `avoidOuterPins: true`, pass it to `getMapJSON` too. A map in a `projection` draws with no maths; to place pins on it, import the projection from this entry too, and only that one is bundled: `import { DottedMap, robinson } from 'dotted-world-map/without-countries'` and `new DottedMap({ map: world, projection: robinson })`.
+Bundled with its dependencies and this map, it is 8,005 bytes gzipped, against 46,243 bytes for the main entry. The map's settings are fixed when it is computed; pins and every `getSVG()` option still work. If the map uses `avoidOuterPins: true`, pass it to `getMapJSON` too. A map in a `projection` draws with no maths; to place pins on it, import the projection from this entry too, and only that one is bundled: `import { DottedMap, robinson } from 'dotted-world-map/without-countries'` and `new DottedMap({ map: world, projection: robinson })`.
 
 ### A WebGL globe: the `webgl` entry
 
@@ -298,7 +298,36 @@ export function Globe() {
 
 `destroy()` stops the frames and removes what the globe added: the CSS anchors and their `<style>`, the SVG globe, and the `<div>` that wraps the canvas, with the canvas put back in its place. A component that mounts twice, as in React StrictMode, gets one wrapper, not one inside another. The anchor names of markers and arcs (`--cobe-{id}`, `--cobe-visible-{id}`) are the whole page's, so an `id` must be unique on the page.
 
-`createGlobe`, `update` and `getGlobeSVG` check each option they are given and throw an error that names it: a `TypeError` for a wrong type (`markers[0].location must be an array of 2 numbers, [latitude, longitude], got undefined`) and a `RangeError` for a number out of range (`opacity must be between 0 and 1, got 2`). `createGlobe` throws before it changes the page, and `update` then sets none of its options. Guide: [WebGL globe](https://dotted-world-map.com/webgl-globe/).
+`getGlobeSVG(options)` from the same entry returns the SVG globe as a string, for a page drawn on the server or a still image. The ids of its two gradients (`dwm-…-globe` and `dwm-…-glow`) come from a hash of the SVG itself: equal options give the same string, and globes that look different get different ids, so several can be inlined in one page.
+
+`createGlobe`, `update` and `getGlobeSVG` check each option they are given and throw an error that names it: a `TypeError` for a wrong type (`markers[0].location must be an array of 2 numbers, [latitude, longitude], got undefined`) and a `RangeError` for a number out of range (`opacity must be between 0 and 1, got 2`). `createGlobe` throws before it changes the page, and `update` then sets none of its options. When `onRender` sets an option that is refused, that frame sets none of its options and draws nothing, the next frame is still queued, and the error is thrown from the frame callback, so it reaches the page (the console and `window.onerror`). `onRender` may call `destroy()`: no frame is drawn or queued after it. Guide: [WebGL globe](https://dotted-world-map.com/webgl-globe/).
+
+### An SVG globe: the `globe` entry
+
+`DottedGlobe` from `dotted-world-map/globe` draws the world's land as dots on a sphere, the half that faces a given place, as an SVG string. It needs no DOM and no GPU, so it draws on the server, at the edge or into a file:
+
+```js
+import { writeFileSync } from 'node:fs';
+import { DottedGlobe } from 'dotted-world-map/globe';
+
+const globe = new DottedGlobe({ height: 60 });
+globe.addPin({ lat: 51.5, lng: -0.13 });
+globe.addArc({ from: { lat: 51.5, lng: -0.13 }, to: { lat: 40.7, lng: -74 } });
+writeFileSync('globe.svg', globe.getSVG({ center: { lat: 30, lng: -30 }, outline: true, title: 'World globe' }));
+```
+
+`spin` turns it in the browser: it draws a frame into an element on each animation frame, and lets the reader drag it. Call `stop()` when the globe leaves the page:
+
+```js
+import { DottedGlobe, spin } from 'dotted-world-map/globe';
+
+const globe = new DottedGlobe({ height: 60 });
+const spinner = spin(document.getElementById('globe'), globe, { speed: 10, outline: true });
+// Later: stops the turning and the dragging, and leaves the last frame drawn.
+spinner.stop();
+```
+
+`spin` takes every `getSVG` option, and `speed` (degrees a second, 10 by default, 0 when the reader asks for reduced motion), `drag` (true by default) and `onFrame`. The first frame is drawn before `spin` returns, so an option `getSVG` refuses throws there. Each option that cannot be drawn throws an error that names it: a `TypeError` for a wrong type and a `RangeError` for a value out of range (`limb.size must be between 0 and 1, got 2`). Guide: [globe](https://dotted-world-map.com/globe/).
 
 ### An `<img>` or a CSS background
 
@@ -364,7 +393,7 @@ const map = new DottedMap({ height: 60, countries: ['FRA'] });
 const svg = map.getSVG({ title: 'Map of France' });
 ```
 
-`countries` takes ISO 3166-1 alpha-3 codes, and the map fits their bounding box. For a box of your own, pass `region: { lat: { min, max }, lng: { min, max } }` instead.
+`countries` takes ISO 3166-1 alpha-3 codes, and the map fits their bounding box, across the 180th meridian for Russia and Fiji. For a box of your own, pass `region: { lat: { min, max }, lng: { min, max } }` instead; `lng.min > lng.max` runs east across the 180th meridian ([Regions across the 180th meridian](docs/api.md#regions-across-the-180th-meridian)).
 
 ### Highlighted countries
 
@@ -417,15 +446,15 @@ The dots are `currentColor`, so the media query recolours them: one SVG, no scri
 
 ## Comparison
 
-Measured on 2026-12-05 by `node scripts/measure.mjs`, which writes [`docs/numbers.md`](https://github.com/setkernel/dotted-world-map/blob/main/docs/numbers.md). The other rows are read from each package's published files at the version compared. A size is a minified browser bundle with every dependency inside, gzipped.
+Measured on 2026-12-23 by `node scripts/measure.mjs`, which writes [`docs/numbers.md`](https://github.com/setkernel/dotted-world-map/blob/main/docs/numbers.md). The other rows are read from each package's published files at the version compared. A size is a minified browser bundle with every dependency inside, gzipped.
 
 | | `dotted-world-map` | `dotted-map` | `svg-dotted-map` | `cobe` | Source |
 | --- | --- | --- | --- | --- | --- |
-| Version compared | `main`, unreleased 2.0 (`package.json`: 1.1.2) | 3.1.0 | 2.1.0 | 2.1.0 | `docs/numbers.md`, "Measured" |
-| Runtime dependencies (installed with them) | 1 (7) | 2 (10) | 0 | 0 | `docs/numbers.md`: "runtime dependencies in package.json", "packages installed with it" |
-| Bundle size, main entry | 46,444 B | 154,820 B | 14,075 B | 6,640 B | `docs/numbers.md`: "main entry bundled with its dependencies, minified: gzip bytes" |
-| Bundle size, light entry with a precomputed world map | 8,025 B | 61,881 B | no such entry | no such entry | `docs/numbers.md`: "light entry with a precomputed world map at height 60, bundled: gzip bytes" |
-| SVG of the world at `height: 60`, each at its defaults, gzipped | 10,350 B, 3,085 dots | 6,603 B, 2,659 dots | makes no SVG | makes no SVG | `docs/numbers.md`: "SVG, world, height 60, circles" rows |
+| Version compared | 2.0.1 | 3.1.0 | 2.1.0 | 2.1.0 | `docs/numbers.md`, "Measured" |
+| Runtime dependencies (installed with them) | 0 | 2 (10) | 0 | 0 | `docs/numbers.md`: "runtime dependencies in package.json", "packages installed with it" |
+| Bundle size, main entry | 46,243 B | 154,820 B | 14,075 B | 6,640 B | `docs/numbers.md`: "main entry bundled with its dependencies, minified: gzip bytes" |
+| Bundle size, light entry with a precomputed world map | 8,005 B | 61,881 B | no such entry | no such entry | `docs/numbers.md`: "light entry with a precomputed world map at height 60, bundled: gzip bytes" |
+| SVG of the world at `height: 60`, each at its defaults, gzipped | 3,517 B, 3,085 dots | 6,603 B, 2,659 dots | makes no SVG | makes no SVG | `docs/numbers.md`: "SVG, world, height 60, circles" rows |
 | Output | SVG string; points with `getPoints()` | SVG string; points with `getPoints()` | an array of points that you draw | a WebGL globe on a `<canvas>` | ours: `index.d.ts`; dotted-map: `dist/without-countries.d.mts`; svg-dotted-map: `createMap` in `dist/index.d.mts`; cobe: `createGlobe` in `dist/index.d.ts` |
 | Works without client JavaScript | yes | yes | yes, if you draw the points into SVG on the server | no: it draws in the browser | the same files |
 | Shapes | circle, hexagon | circle, hexagon | none: you draw each point | dots on a globe | ours: `Shape` in `without-countries.d.ts`; dotted-map: `SvgSettings` in `dist/types-F6gvGCSl.d.mts`; svg-dotted-map: `dist/index.d.mts`; cobe: `dist/index.d.ts` |
@@ -536,9 +565,9 @@ writeFileSync('index.html', `<!doctype html><title>World map</title>${svg}`);
 
 ### How big is it?
 
-The main entry with its dependencies is 46,444 bytes gzipped in a browser bundle, and the `without-countries` entry with a precomputed world map is 8,025 bytes.
+The main entry with its dependencies is 46,243 bytes gzipped in a browser bundle, and the `without-countries` entry with a precomputed world map is 8,005 bytes.
 
-The SVG of the world at `height: 60` is 120,218 bytes, or 10,350 gzipped. Every size comes from [`docs/numbers.md`](https://github.com/setkernel/dotted-world-map/blob/main/docs/numbers.md), which this command writes in a clone of the repository:
+The SVG of the world at `height: 60` is 120,008 bytes, or 3,517 gzipped. Every size comes from [`docs/numbers.md`](https://github.com/setkernel/dotted-world-map/blob/main/docs/numbers.md), which this command writes in a clone of the repository:
 
 ```sh
 npm run build && node scripts/measure.mjs
@@ -606,6 +635,12 @@ The defaults differ: [Migrating from `dotted-map`](https://github.com/setkernel/
 | `map.getSVG({ shape, radius, color, backgroundColor, countryColors, className, title, description })` | a string | The map as SVG. Every option can be left out. |
 | `getMapJSON(settings)` | a string | A precomputed map, for `new DottedMap({ map })` from the `without-countries` entry. |
 | `clearCache()` | nothing | Empties the cache of computed grids. |
+| `new DottedGlobe({ height })` from `dotted-world-map/globe` | a globe | Builds the dots of a sphere `height` grid units wide, or reads them from the cache. |
+| `globe.addPin({ lat, lng, data, svgOptions })` | a copy of the pin | Stores a pin, drawn on each view that faces it. |
+| `globe.addArc({ from, to, svgOptions })` | a copy of the arc | Stores a great-circle arc, drawn where it faces the viewer. |
+| `globe.getSVG({ center, color, backgroundColor, radius, limb, outline, countryColors, title, description, className })` | a string | The half of the globe that faces `center`, as SVG. Every option can be left out. |
+| `spin(element, globe, { speed, drag, onFrame, ...getSVG options })` | `{ stop }` | Draws the globe into `element` and turns it, in the browser. |
+| `clearGlobeCache()` | nothing | Empties the cache of computed globes. |
 
 The map's options:
 
@@ -613,7 +648,7 @@ The map's options:
 | --- | --- | --- |
 | `height`, `width` | one is required | The size of the grid: `height` is the number of rows. |
 | `countries` | the world | ISO 3166-1 alpha-3 codes, such as `['FRA']`: the grid fits them. |
-| `region` | the world from 56° S to 71° N | `{ lat: { min, max }, lng: { min, max } }`, in degrees. |
+| `region` | the world from 56° S to 71° N | `{ lat: { min, max }, lng: { min, max } }`, in degrees. `lng.min > lng.max` crosses the 180th meridian: east from `lng.min` to `lng.max`. |
 | `grid` | `'diagonal'` | `'diagonal'` or `'vertical'`, the layout of the dots. |
 | `projection` | none: Web Mercator | `{ name, center }`, as in dotted-map 3.x. `name` is `'mercator'`, `'equirectangular'`, `'robinson'`, `'equalEarth'`, `'mollweide'`, `'miller'`, `'sinusoidal'`, `'orthographic'`, `'gallPeters'` or `'vanDerGrinten'`; `center` is `{ lat, lng }` in degrees, `0, 0` by default. See [Projections](https://github.com/setkernel/dotted-world-map/blob/main/docs/api.md#projections). |
 | `avoidOuterPins` | `false` | `addPin` and `getPin` return `undefined` for a place outside the countries. |
@@ -622,4 +657,4 @@ Types ship with the package: `import type { Pin, Point, SvgSettings } from 'dott
 
 ## Credits and licence
 
-Country outlines from [world.geo.json](https://github.com/johan/world.geo.json); MIT licence ([LICENSE](https://github.com/setkernel/dotted-world-map/blob/main/LICENSE)).
+Map data: Natural Earth, public domain. The country outlines are [Natural Earth](https://www.naturalearthdata.com/)'s, with its default borders for disputed areas ([Map data](https://github.com/setkernel/dotted-world-map/blob/main/docs/api.md#map-data)), so the maps you draw, and the SVG files on the site, are free to use for any purpose. The code: MIT licence ([LICENSE](https://github.com/setkernel/dotted-world-map/blob/main/LICENSE)).

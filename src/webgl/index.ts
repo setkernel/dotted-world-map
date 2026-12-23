@@ -145,12 +145,16 @@ export const createGlobe = (
 
   let frame: number | undefined;
   if (onRender && typeof requestAnimationFrame === 'function') {
+    // onRender may call destroy, and then no frame is drawn or queued. An
+    // option it sets that is refused throws after the next frame is queued,
+    // so the error reaches the page and the globe keeps turning.
     const loop = () => {
       const state: Partial<GlobeOptions> = {};
       onRender(state);
+      if (destroyed) return;
+      frame = requestAnimationFrame(loop);
       applySettings(settings, state);
       draw();
-      frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
   }

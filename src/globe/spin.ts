@@ -45,7 +45,12 @@ export interface SpinOptions extends GlobeSvgSettings {
 }
 
 export interface Spinner {
-  /** Stops the turning and the dragging. The last frame stays drawn. */
+  /**
+   * Stops the turning and the dragging. The last frame stays drawn. When
+   * dragging was on, it removes the pointer listeners and puts the element's
+   * `style.touchAction` and `style.cursor` back to what they were before
+   * `spin` set them. A second call does nothing.
+   */
   stop(): void;
 }
 
@@ -163,6 +168,7 @@ export const spin = <TData>(
     ['pointerup', up],
     ['pointercancel', up],
   ];
+  const { touchAction, cursor } = element.style;
   if (drag) {
     element.style.touchAction = 'none';
     element.style.cursor = 'grab';
@@ -173,6 +179,7 @@ export const spin = <TData>(
 
   return {
     stop() {
+      if (stopped) return;
       stopped = true;
       if (frame !== undefined) browser.cancelAnimationFrame(frame);
       frame = undefined;
@@ -181,6 +188,8 @@ export const spin = <TData>(
         for (const [type, listener] of listeners) {
           element.removeEventListener(type, listener);
         }
+        element.style.touchAction = touchAction;
+        element.style.cursor = cursor;
       }
     },
   };

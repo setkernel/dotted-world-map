@@ -9,6 +9,7 @@
 // canonical URL, a link in llms.txt to a page that is not built, a file
 // loaded from another host, or a page over BUDGET bytes gzipped.
 // Usage: npm run build && npm run site
+import { execFileSync } from 'node:child_process';
 import { Buffer } from 'node:buffer';
 import {
   cpSync,
@@ -24,6 +25,7 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath, URLSearchParams } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { DottedMap, getMapJSON } from 'dotted-world-map';
+import { DATA_CREDIT, missingCredit } from './data-credit.ts';
 
 const SITE = new URL('../site/', import.meta.url);
 const PAGES_SRC = new URL('pages/', SITE);
@@ -86,10 +88,10 @@ cpSync(SITE, OUT, {
 });
 
 // The playground (app.js) runs the built ESM entries, the main one and the
-// globe, which import packages by name, so the page gets an import map to
-// copies of them in lib/. Its WebGL globe mode (globe.js) and the WebGL globe
-// guide run the webgl entry, which imports nothing. The interactive entry is
-// there too, for the playground and the guide pages.
+// globe, which the page imports by name, so it gets an import map to copies
+// of them in lib/. The entries themselves import nothing. Its WebGL globe mode
+// (globe.js) and the WebGL globe guide run the webgl entry. The interactive
+// entry is there too, for the playground and the guide pages.
 const IMPORTS = {
   'dotted-world-map': './lib/dotted-world-map.js',
   'dotted-world-map/interactive': './lib/interactive.js',
@@ -112,19 +114,6 @@ cpSync(
   new URL('../webgl.mjs', import.meta.url),
   new URL('lib/dotted-world-map-webgl.js', OUT),
 );
-for (const name of [
-  '@turf/boolean-point-in-polygon',
-  '@turf/invariant',
-  '@turf/helpers',
-  'point-in-polygon-hao',
-  'robust-predicates',
-]) {
-  const entry = import.meta.resolve(name);
-  const dir = `/node_modules/${name}/`;
-  const root = entry.slice(0, entry.lastIndexOf(dir) + dir.length);
-  cpSync(new URL(root), new URL(`lib/${name}/`, OUT), { recursive: true });
-  IMPORTS[name] = `./lib/${name}/${entry.slice(root.length)}`;
-}
 
 // The questions people ask a search or answer engine. One source for the
 // visible FAQ, the FAQPage JSON-LD and llms.txt, so the three always agree.
@@ -418,6 +407,48 @@ const DROP_IN = {
   'svg-dotted-map': 'dotted-world-map/svg-dotted-map',
 };
 
+// A guide's HTML body as Markdown, for llms-full.txt: headings, paragraphs,
+// lists, code, bold and links; the code samples are added by show().
+const htmlToMarkdown = (fragment) =>
+  fragment
+    .replace(/<script[\s\S]*?<\/script>/g, '')
+    .replace(/<figure[\s\S]*?<\/figure>/g, '')
+    .replace(/<h2[^>]*>([\s\S]*?)<\/h2>/g, '\0#### $1\0')
+    .replace(/<li[^>]*>/g, '\uE001')
+    .replace(/<\/?(p|ul|ol)[^>]*>/g, '\0')
+    .replace(/<code>([\s\S]*?)<\/code>/g, '`$1`')
+    .replace(/<strong>([\s\S]*?)<\/strong>/g, '**$1**')
+    .replace(
+      /<a href="([^"]+)">([\s\S]*?)<\/a>/g,
+      (_, href, label) =>
+        `[${label}](${href.startsWith('/') ? ORIGIN + href : href})`,
+    )
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#8209;/g, '-')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .replace(/ ?\0 ?/g, '\n\n')
+    .replace(/ ?\uE001 ?/g, '\n- ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+// The date of the last commit that touched a guide's folder, as YYYY-MM-DD:
+// the page's dateModified. It needs the whole history (fetch-depth: 0).
+const modified = (slug) => {
+  const date = execFileSync(
+    'git',
+    ['log', '-1', '--format=%cs', '--', `site/pages/${slug}`],
+    { cwd: fileURLToPath(new URL('../', import.meta.url)), encoding: 'utf8' },
+  ).trim();
+  if (!/^\d{4}-\d\d-\d\d$/.test(date)) {
+    throw new Error(`git has no commit for site/pages/${slug}/`);
+  }
+  return date;
+};
+
 const TEMPLATE = readFileSync(new URL('page.html', PAGES_SRC), 'utf8');
 const attr = (s) => escape(s).replace(/"/g, '&quot;');
 // The page at `path` (such as /pins/), from page.html and its values.
@@ -569,7 +600,10 @@ for (const guide of guides) {
   // in llms-full.txt is under the page's question and has whole URLs.
   const between = (from, to) => {
     const written = guide.body.slice(from, to);
-    if (!isMarkdown) return written;
+    if (!isMarkdown) {
+      text.push(htmlToMarkdown(written));
+      return written;
+    }
     text.push(
       written
         .trim()
@@ -595,7 +629,7 @@ for (const guide of guides) {
     at = match.index + marker.length;
   }
   body += between(at);
-  if (isMarkdown) guide.markdown = text.filter(Boolean).join('\n\n');
+  guide.markdown = text.filter(Boolean).join('\n\n');
 
   const url = ORIGIN + guide.path;
   const trail = breadcrumbs(
@@ -622,6 +656,26 @@ for (const guide of guides) {
     answer: html(guide.answer),
     jsonld: jsonld([
       trail.jsonld,
+      {
+        '@context': 'https://schema.org',
+        '@type': 'TechArticle',
+        headline: guide.title,
+        description: guide.description,
+        url,
+        mainEntityOfPage: url,
+        dateModified: modified(guide.slug),
+        inLanguage: 'en',
+        author: {
+          '@type': 'Organization',
+          name: 'setkernel',
+          url: 'https://github.com/setkernel',
+        },
+        publisher: {
+          '@type': 'Organization',
+          name: 'setkernel',
+          url: 'https://github.com/setkernel',
+        },
+      },
       {
         '@context': 'https://schema.org',
         '@type': 'FAQPage',
@@ -662,9 +716,9 @@ const FILES = [
   ['hexagon', 'light', '#1b1a17', 'Hexagons, for a light background'],
   ['hexagon', 'dark', '#e9e6df', 'Hexagons, for a dark background'],
 ];
-// The licence of the files (decision D7 on setkernel/dotted-world-map#86).
-const LICENCE =
-  '<p class="licence">Free to use for any purpose: the country outlines come from <a href="https://github.com/johan/world.geo.json">world.geo.json</a>, which is in the public domain under its Unlicense.</p>';
+// The licence of the files (decision D7 on setkernel/dotted-world-map#86 and
+// #206): the outlines are Natural Earth's (scripts/build-countries.mjs).
+const LICENCE = `<p class="licence">${DATA_CREDIT}: free to use for any purpose. The country outlines come from <a href="https://www.naturalearthdata.com/">Natural Earth</a>, with its default borders for disputed areas.</p>`;
 const features = JSON.parse(
   readFileSync(new URL('../src/countries.geo.json', import.meta.url), 'utf8'),
 ).features;
@@ -955,7 +1009,7 @@ writeFileSync(
 - [Quick start](${ORIGIN}/#quick-start): install, draw a map with pins and get it back as an SVG string
 - [Options](${ORIGIN}/#playground): every option of the map, getSVG() and addPin(), drawn live, with the code that draws it
 - [Full documentation](${ORIGIN}/llms-full.txt): the quick start, every option, the framework recipes and the pages on moving from another library as one Markdown file
-- [Country maps](${ORIGIN}${INDEX[1]}): a dotted map of each of ${countries.length} countries, as SVG files to download, with the code that draws it
+- [Country maps](${ORIGIN}${INDEX[1]}): a dotted map of each of ${countries.length} countries, as SVG files to download, with the code that draws it. ${DATA_CREDIT}.
 - [Recipes](${REPO}#recipes): plain HTML, React, Vue, Svelte, Astro, Next.js, Node.js, an edge function, precomputed maps, pins, one country, highlighted countries and dark mode
 - [Questions](${ORIGIN}/#questions): what it is, frameworks, servers and edge functions, pins, licence
 
@@ -974,7 +1028,7 @@ ${FAQ.map(([q, a]) => `### ${q}\n\n${a}`).join('\n\n')}
 );
 
 // llms-full.txt: the README's quick start and recipes, the reference in
-// docs/api.md, then the pages of migrate/, as one Markdown file, so the text
+// docs/api.md, then the text of every guide page, as one Markdown file, so the text
 // has one source. A `## ` line in a code block is not a heading.
 const SECTIONS = [
   ['README.md', ['Quick start', 'Recipes']],
@@ -1011,6 +1065,14 @@ for (const [file, names] of SECTIONS) {
   }
   for (const name of names) sections.push(found.get(name).join('\n').trim());
 }
+const guideText = (keep) =>
+  guides
+    .filter(keep)
+    .map(
+      (g) =>
+        `### ${g.question}\n\n${g.answer}\n\nPage: ${ORIGIN}${g.path}\n\n${g.markdown}`,
+    )
+    .join('\n\n');
 writeFileSync(
   new URL('llms-full.txt', OUT),
   `# Dotted World Map
@@ -1021,15 +1083,13 @@ Website: ${ORIGIN}/. Source: ${REPO}. Version ${pkg.version}.
 
 ${sections.join('\n\n')}
 
+## Guides
+
+${guideText((g) => !g.slug.startsWith('migrate/'))}
+
 ## Moving from another library
 
-${guides
-  .filter((g) => g.markdown)
-  .map(
-    (g) =>
-      `### ${g.question}\n\n${g.answer}\n\nPage: ${ORIGIN}${g.path}\n\n${g.markdown}`,
-  )
-  .join('\n\n')}
+${guideText((g) => g.slug.startsWith('migrate/'))}
 `,
 );
 
@@ -1126,6 +1186,8 @@ const rows = PAGES.map((file) => {
         .href ?? '',
   };
   const check = (ok, message) => ok || problems.push(`${file}: ${message}`);
+  const credit = missingCredit(html);
+  check(!credit, credit);
   check(
     all.find((t) => t.name === 'html')?.attrs.lang === 'en',
     'no lang="en"',
@@ -1152,6 +1214,26 @@ const rows = PAGES.map((file) => {
   }
   return row;
 });
+// Each guide page has TechArticle JSON-LD with a dateModified, and a
+// BreadcrumbList: the build fails on a page that lacks one.
+for (const guide of guides) {
+  const file = `${guide.path.slice(1)}index.html`;
+  const types = new Map();
+  for (const [, json] of read(file).matchAll(
+    /<script type="application\/ld\+json">([^<]*)<\/script>/g,
+  )) {
+    const block = JSON.parse(json);
+    types.set(block['@type'], block);
+  }
+  const article = types.get('TechArticle');
+  if (!article) problems.push(`${file}: no TechArticle JSON-LD`);
+  else if (!/^\d{4}-\d\d-\d\d$/.test(article.dateModified ?? '')) {
+    problems.push(`${file}: TechArticle has no dateModified`);
+  }
+  if (!types.has('BreadcrumbList')) {
+    problems.push(`${file}: no BreadcrumbList JSON-LD`);
+  }
+}
 console.log(
   [
     '| page | title | description |',

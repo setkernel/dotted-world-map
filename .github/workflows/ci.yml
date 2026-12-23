@@ -62,18 +62,26 @@ jobs:
       - name: 📊 Check bundle sizes against the baseline
         run: npm run size
 
+      # The same build pages.yml deploys: it runs every guide's examples and
+      # fails on a broken example, a duplicate title, an off-site request or
+      # a page over budget, so a PR that breaks the site fails here.
+      - name: 🗺️ Build the site
+        if: matrix.node-version == '26.x'
+        run: npm run site
+
+      # The artifact is the package tarball itself (every entry in package.json
+      # "files"), packed from the build the steps above tested.
+      - name: 📦 Pack the package for the main-branch artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.node-version == '26.x'
+        run: |
+          mkdir -p "$RUNNER_TEMP/package"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/package"
+
       - name: 📤 Upload build artifacts for main branch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.node-version == '26.x'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dotted-world-map-build-artifacts-${{ github.sha }}
-          path: |
-            index.js
-            index.mjs
-            index.d.ts
-            index.d.mts
-            without-countries.js
-            without-countries.mjs
-            without-countries.d.ts
-            without-countries.d.mts
+          path: ${{ runner.temp }}/package/*.tgz
+          if-no-files-found: error
           retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}

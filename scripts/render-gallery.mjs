@@ -1,10 +1,14 @@
 // Renders the README and site gallery and the social preview with the built
 // package, at its 2.0 defaults.
 // Usage: npm run build && node scripts/render-gallery.mjs
-// Output: images/*.svg (generated; change this script, then re-run it).
-// `.gitignore` ignores *.svg, so add new files with `git add -f`.
+// Output: images/*.svg and images/social-preview.png (generated; change this
+// script, then re-run it). `.gitignore` ignores *.svg, so add new files with
+// `git add -f`. The PNG needs rsvg-convert (librsvg: apt install
+// librsvg2-bin, brew install librsvg).
 import { Buffer } from 'node:buffer';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import pkg from 'dotted-world-map';
 
 const DottedMap = pkg.DottedMap ?? pkg.default ?? pkg;
@@ -113,6 +117,40 @@ ${text(560, 30, TAGLINE)}
 </svg>
 `,
 );
+
+// The PNG of the social preview. rsvg-convert ignores the embedded woff2 and
+// asks fontconfig for Inter; FONTCONFIG_FILE, an absolute path, limits it to
+// the committed TTF. Its output is byte-stable for the same SVG.
+const PNG_MAX_BYTES = 1_000_000;
+const pngPath = fileURLToPath(new URL('social-preview.png', OUT));
+const png = spawnSync(
+  'rsvg-convert',
+  [
+    '--width=1280',
+    '--height=640',
+    `--output=${pngPath}`,
+    fileURLToPath(new URL('social-preview.svg', OUT)),
+  ],
+  {
+    env: {
+      ...process.env,
+      FONTCONFIG_FILE: fileURLToPath(
+        new URL('fonts/fonts.conf', import.meta.url),
+      ),
+    },
+    stdio: ['ignore', 'inherit', 'inherit'],
+  },
+);
+if (png.error || png.status !== 0) {
+  const why = png.error?.message ?? `exit ${png.status}`;
+  console.error(`social-preview.png: rsvg-convert failed (${why})`);
+  process.exitCode = 1;
+} else {
+  const { size } = statSync(pngPath);
+  const over = size > PNG_MAX_BYTES ? `, over the ${PNG_MAX_BYTES} limit` : '';
+  console.log(`social-preview.png: ${size} bytes${over}`);
+  if (over) process.exitCode = 1;
+}
 
 for (const [name, bytes] of written) {
   const over = bytes > MAX_BYTES ? `, over the ${MAX_BYTES} limit` : '';

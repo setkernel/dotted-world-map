@@ -174,3 +174,105 @@ describe('region', () => {
     });
   });
 });
+
+// Russia's far east (Chukotka) and part of Fiji lie east of the 180th
+// meridian, west of 180° the rest: their box crosses it (#198).
+describe('countries that cross the 180th meridian', () => {
+  const span = ({ lng }: Region) =>
+    (lng.max < lng.min ? lng.max + 360 : lng.max) - lng.min;
+
+  it('have the smallest box that holds them, through 180°', () => {
+    const russia = new DottedMap({ countries: ['RUS'], height: 40 }).image
+      .region;
+    // East from Kaliningrad, about 19.7°E, through 180° to Chukotka, 169.9°W.
+    expect(russia.lng.min).toBeCloseTo(19.66, 1);
+    expect(russia.lng.max).toBeCloseTo(-169.9, 1);
+    expect(span(russia)).toBeCloseTo(170.44, 1);
+
+    const fiji = new DottedMap({ countries: ['FJI'], height: 40 }).image.region;
+    expect(fiji.lng.min).toBeGreaterThan(fiji.lng.max);
+    expect(span(fiji)).toBeLessThan(10);
+  });
+
+  it('keeps the plain box of countries that do not cross it', () => {
+    const region = new DottedMap({ countries: ['FRA', 'USA'], height: 40 })
+      .image.region;
+    expect(region.lng.min).toBeCloseTo(-171.79, 2);
+    expect(region.lng.max).toBeCloseTo(9.56, 2);
+  });
+
+  it.each(GRIDS)('draws a compact grid on the %s grid', (grid) => {
+    const ystep = grid === 'diagonal' ? Math.sqrt(3) / 2 : 1;
+    for (const country of ['FRA', 'USA', 'RUS', 'FJI']) {
+      const map = new DottedMap({ countries: [country], height: 40, grid });
+      const cells = Math.ceil(map.image.width) * Math.ceil(40 / ystep);
+      // Before #198, Russia was 141 columns wide and Fiji 6069, at 0.21 and
+      // 0.002 dots a cell. The United States has 0.2.
+      expect(map.image.width).toBeLessThan(70);
+      expect(map.getPoints().length / cells).toBeGreaterThan(0.15);
+    }
+  });
+
+  it('draws Chukotka next to the rest of Russia', () => {
+    const russia = new DottedMap({ countries: ['RUS'], height: 40 });
+    const { width } = russia.image;
+    // Anadyr, west of 180°, and Uelen, east of it, at the map's east end.
+    const anadyr = russia.getPin({ lat: 64.73, lng: 177.5 })!;
+    const uelen = russia.getPin({ lat: 66.16, lng: -169.84 })!;
+    expect(anadyr.x).toBeGreaterThan(width - 10);
+    expect(uelen.x).toBeGreaterThan(anadyr.x);
+    // Uelen is near Russia's east end: on the last column.
+    expect(uelen.x).toBeLessThanOrEqual(width + 0.5);
+    // Its cell's centre is given back between -180 and 180, a column
+    // (2.5° here) or less from it.
+    expect(Math.abs(uelen.lng + 169.84)).toBeLessThan(2.6);
+    const xs = russia.getPoints().map(({ x }) => x);
+    expect(Math.max(...xs)).toBeGreaterThan(width - 2);
+  });
+
+  it.each([
+    ['east from 170°E to 170°W', { min: 170, max: -170 }],
+    ['east from 180 to 179.5°W', { min: 180, max: -179.5 }],
+  ])('takes a region that runs %s', (_name, lng) => {
+    const region = { lat: { min: -20, max: -15 }, lng };
+    expect(new DottedMap({ height: 10, region }).image.region).toEqual(region);
+  });
+
+  it('refuses a region from 180 to -180, which has no width', () => {
+    const region = {
+      lat: { min: -20, max: -15 },
+      lng: { min: 180, max: -180 },
+    };
+    expect(() => new DottedMap({ height: 10, region })).toThrow(
+      'Region min values must be less than max values',
+    );
+  });
+});
+
+// Every code that 2.0.1 accepts, before the outlines were rebuilt from
+// Natural Earth (#251): a new edition of the data must keep each of them.
+const CODES_2_0_1 =
+  'AFG AGO ALB ARE ARG ARM ATA ATF AUS AUT AZE BDI BEL BEN BFA BGD BGR BHS ' +
+  'BIH BLR BLZ BMU BOL BRA BRN BTN BWA CAF CAN CHE CHL CHN CIV CMR COD COG ' +
+  'COL CRI CUB CYN CYP CZE DEU DJI DNK DOM DZA ECU EGY ERI ESP EST ETH FIN ' +
+  'FJI FLK FRA GAB GBR GEO GHA GIN GMB GNB GNQ GRC GRL GTM GUF GUY HND HRV ' +
+  'HTI HUN IDN IND IRL IRN IRQ ISL ISR ITA JAM JOR JPN KAZ KEN KGZ KHM KOR ' +
+  'CS-KM KWT LAO LBN LBR LBY LKA LSO LTU LUX LVA MAR MDA MDG MEX MKD MLI MLT ' +
+  'MMR MNE MNG MOZ MRT MWI MYS NAM NCL NER NGA NIC NLD NOR NPL NZL OMN PAK ' +
+  'PAN PER PHL PNG POL PRI PRK PRT PRY QAT ROU RUS RWA ESH SAU SDN SSD SEN ' +
+  'SLB SLE SLV SOL SOM SRB SUR SVK SVN SWE SWZ SYR TCD TGO THA TJK TKM TLS ' +
+  'TTO TUN TUR TWN TZA UGA UKR URY USA UZB VEN VNM VUT PSE YEM ZAF ZMB ZWE';
+
+describe('the codes of 2.0.1', () => {
+  it.each(CODES_2_0_1.split(' '))('draws %s on its own', (code) => {
+    const map = new DottedMap({ height: 20, countries: [code] });
+    expect(map.getPoints().length).toBeGreaterThan(0);
+    expect(map.getSVG()).toContain(`<g data-country="${code}">`);
+    // A map is as wide as its country. Antarctica alone goes round the
+    // Earth: a ring of another country that ran from 180° to -180° would
+    // make its map as wide as the world too.
+    const { lng } = map.image.region;
+    const width = (lng.max - lng.min + 360) % 360 || 360;
+    expect(width).toBeLessThan(code === 'ATA' ? 361 : 180);
+  });
+});

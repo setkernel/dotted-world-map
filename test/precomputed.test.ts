@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import DottedMap, { getMapJSON } from '../src/with-countries.js';
 import DottedMapWithoutCountries from '../src/without-countries.js';
 import type { MapData, Pin, Settings } from '../src/with-countries.js';
+import { robinson } from '../src/without-countries.js';
 import { expandDotPaths } from './dot-paths.js';
 
 const GRIDS = ['vertical', 'diagonal'] as const;
@@ -467,3 +468,65 @@ describe('The size and the polygons of a precomputed map', () => {
     expect(second.addPin(atSea)).toBeUndefined();
   });
 });
+
+// A region across the 180th meridian (#198) is written as it is given, with
+// `lng.min > lng.max`, and the `without-countries` entry reads it so.
+describe.each(GRIDS)(
+  'A map across the 180th meridian on the %s grid, precomputed',
+  (grid) => {
+    const crossingPins: Pin[] = [
+      { lat: 66, lng: 179.9, data: 'west' },
+      { lat: 66.5, lng: -179.9, data: 'east' },
+      { lat: 64.73, lng: 177.5, data: 'Anadyr' },
+      { lat: 66.16, lng: -169.84, data: 'Uelen' },
+      { lat: 55.75, lng: 37.62, data: 'Moscow' },
+    ];
+
+    it.each<[string, Settings]>([
+      ['Russia', { height: 20, grid, countries: ['RUS'] }],
+      [
+        'a region from 160°E to 160°W',
+        {
+          height: 20,
+          grid,
+          region: { lat: { min: 60, max: 72 }, lng: { min: 160, max: -160 } },
+        },
+      ],
+    ])(
+      '%s has the region, points, pins and SVG of the main entry',
+      (_name, settings) => {
+        const map: MapData = JSON.parse(getMapJSON(settings));
+        expect(map.version).toBe(2);
+        expect(map.region.lng.min).toBeGreaterThan(map.region.lng.max);
+
+        const full = new DottedMap(settings);
+        const light = precomputed(settings);
+        expect(light.image).toEqual(full.image);
+        for (const pin of crossingPins) {
+          expect(light.addPin(pin)).toEqual(full.addPin(pin));
+        }
+        expect(light.getPoints().length).toBeGreaterThan(crossingPins.length);
+        expect(light.getPoints()).toEqual(full.getPoints());
+        expect(light.getSVG(svgSettings)).toBe(full.getSVG(svgSettings));
+      },
+    );
+
+    it('in a projection, places pins as the main entry does', () => {
+      const settings: Settings = {
+        height: 20,
+        grid,
+        region: { lat: { min: 60, max: 72 }, lng: { min: 160, max: -160 } },
+        projection: { name: 'robinson', center: { lat: 0, lng: 180 } },
+      };
+      const full = new DottedMap(settings);
+      const light = new DottedMapWithoutCountries({
+        map: JSON.parse(getMapJSON(settings)),
+        projection: robinson,
+      });
+      for (const pin of crossingPins.slice(0, 4)) {
+        expect(light.addPin(pin)).toEqual(full.addPin(pin));
+      }
+      expect(light.getPoints()).toEqual(full.getPoints());
+    });
+  },
+);

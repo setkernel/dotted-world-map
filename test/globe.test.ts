@@ -757,6 +757,32 @@ describe('spin', () => {
     expect(still.element.innerHTML).toBe(globe.getSVG());
   });
 
+  it('gives the element back its touch-action and cursor when it stops', () => {
+    const plain = setup();
+    const spinner = spin(plain.element, globe, { speed: 0 });
+    expect(plain.element.style).toEqual({
+      touchAction: 'none',
+      cursor: 'grab',
+    });
+    spinner.stop();
+    expect(plain.element.style).toEqual({ touchAction: '', cursor: '' });
+
+    // Styles the page set before are the ones that come back.
+    const styled = setup();
+    styled.element.style.cursor = 'pointer';
+    styled.element.style.touchAction = 'pan-y';
+    const other = spin(styled.element, globe, { speed: 0 });
+    expect(styled.element.style).toEqual({
+      touchAction: 'none',
+      cursor: 'grab',
+    });
+    other.stop();
+    expect(styled.element.style).toEqual({
+      touchAction: 'pan-y',
+      cursor: 'pointer',
+    });
+  });
+
   it('refuses a speed or a setting it cannot draw before it starts', () => {
     const { element, pending } = setup();
     expect(() => spin(element, globe, { speed: '10' as any })).toThrow(

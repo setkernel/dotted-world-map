@@ -123,5 +123,24 @@ export const getGlobeSVG = (options: GlobeOptions = {}): string => {
   // checks it, with every other option given.
   const settings = initialSettings(options, 600, 600);
   const { width, height } = settings;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" aria-hidden="true">${globeContent(settings)}</svg>`;
+  // The ids of the gradients come from a hash of the SVG drawn with a
+  // placeholder id: equal options give the same SVG, and two globes that look
+  // different, inlined in one page, do not paint with each other's gradients.
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" aria-hidden="true">${globeContent(settings, ID)}</svg>`;
+  return svg.split(ID).join(`dwm-${hash(svg)}`);
 };
+
+// Not in a drawn SVG otherwise: its numbers, colours and paths hold no `_`.
+const ID = 'dwm_id';
+
+/** Two 32-bit FNV-1a hashes of `text`, with different seeds, in base 36. */
+const hash = (text: string): string =>
+  [0x811c9dc5, 0x01000193]
+    .map((seed) => {
+      let h = seed;
+      for (let i = 0; i < text.length; i += 1) {
+        h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+      }
+      return (h >>> 0).toString(36);
+    })
+    .join('');

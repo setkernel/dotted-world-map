@@ -164,9 +164,6 @@
     "README.md",
     "LICENSE"
   ],
-  "dependencies": {
-    "@turf/boolean-point-in-polygon": "7.4.0"
-  },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "20.19.43",
@@ -174,10 +171,12 @@
     "eslint": "10.16.0",
     "prettier": "3.9.9",
     "publint": "0.3.25",
+    "topojson-client": "3.1.0",
     "tsup": "8.5.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
-    "vitest": "4.1.12"
+    "vitest": "4.1.12",
+    "world-atlas": "2.0.2"
   },
   "sideEffects": false
 }

@@ -7,7 +7,7 @@ const coverage = process.argv.some((arg) => arg.startsWith('--coverage'));
 
 export default defineConfig({
   test: {
-    include: ['test/**/*.test.ts'],
+    include: ['test/**/*.test.ts', 'examples/react/*.test.ts'],
     env: coverage ? { DOTTED_MAP_COVERAGE: '1' } : {},
     testTimeout: coverage ? 30_000 : 5_000,
     coverage: {

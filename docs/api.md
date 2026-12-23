@@ -26,6 +26,27 @@ const map = new DottedMap({
 });
 ```
 
+### Regions across the 180th meridian
+
+A `region` whose `lng.min` is greater than its `lng.max` crosses the 180th meridian: it runs east from `lng.min`, through 180°, to `lng.max`. `{ min: 170, max: -170 }` is 20° wide, centred on 180°.
+
+```js
+const bering = new DottedMap({
+  height: 20,
+  region: { lat: { min: 60, max: 72 }, lng: { min: 160, max: -160 } },
+});
+bering.getPin({ lat: 66, lng: 179.9 }); // next to the pin below, at the middle of the map
+bering.getPin({ lat: 66, lng: -179.9 });
+```
+
+- The grid, `getPin`, `addPin`, `addArc` and `getPoints` work across it: a place at 179.9°E is next to one at 179.9°W, and an arc between them is short. A place outside the region is placed on the side it is nearer to.
+- The `lat` and `lng` that `getPin` and `addPin` return stay between −180 and 180.
+- `image.region` and a precomputed map keep the region as it was given, with `lng.min > lng.max`.
+- A map of `countries` with no `region` gets the smallest box that holds them, and it crosses the meridian when that is smaller: Russia's runs from about 19.7°E to 169.9°W, and Fiji's is about 3° wide. Before, both took the whole width of the world.
+- `dotted-world-map/svg-dotted-map` and `dotted-world-map/svg-dotted-map/countries` read a `region` with `lng.min > lng.max` the same way, and the `/countries` entry picks the same box for `countries` as the main entry.
+- With a `projection`, the map is cut at the meridian opposite `center.lng`. Set `center.lng` inside the region (`180` for the one above) to draw it in one piece.
+- A `region` from `180` to `-180`, or with `lng.min` equal to `lng.max`, has no width and is refused.
+
 ### Projections
 
 `projection` takes the names and the `center` of dotted-map 3.x, so dotted-map code with a `projection` runs unchanged. With no `projection`, the map is in spherical Web Mercator (EPSG:3857), as in 1.x and 2.0.
@@ -108,7 +129,7 @@ const arc = map.addArc({
 
 An arc ends exactly where `from` and `to` fall on the map, in its projection, Web Mercator: what `addArc()` returns has each `x` and `y` in full, and the SVG with 3 decimals. A pin snaps to the nearest cell of the grid, so a pin and an arc end on the same `lat` and `lng` can be up to about 0.7 grid units apart. To end an arc on a pin, pass the point that `addPin()` returns as `from` or `to`, as above: the arc then ends on the pin's cell, where `getSVG()` draws the pin. That holds on the edge of the map too, where a pin's cell can be past 180° of longitude and its `lat` and `lng` a place on the other side of the map. It is the point that this map's `addPin()` returned that does it: a copy of its `lat` and `lng` is a place like any other.
 
-The map is flat and does not wrap: an arc from Tokyo to San Francisco crosses the world map from right to left, and does not leave it at 180° of longitude. An end outside the map's region is outside the viewBox, as a pin there is. `avoidOuterPins` is for pins only: an arc may start or end at sea.
+The map is flat and does not wrap: an arc from Tokyo to San Francisco crosses the world map from right to left, and does not leave it at 180° of longitude. On a region that [crosses the 180th meridian](#regions-across-the-180th-meridian), it goes across it. An end outside the map's region is outside the viewBox, as a pin there is. `avoidOuterPins` is for pins only: an arc may start or end at sea.
 
 The arc is a quadratic curve. `curvature` is how far its middle is from the straight line between its ends, as a fraction of that line's length: `0` draws the straight line, and the default, `0.2`, bows it by a fifth of its length toward the top of the map, whichever way it goes. A negative curvature bows it toward the bottom. An arc straight up or down bows to the right.
 
@@ -300,6 +321,96 @@ A tooltip is an element of the page that `onHover` fills and places: see the [to
 
 In TypeScript, `interactive<TPin, TArc, TCountry>` types the `data` of each kind, and `target.type === 'pin'` narrows a `MapTarget` to a pin. The types use the DOM's `Element` and `Event`, so the project's `lib` needs `"dom"`.
 
+### `dotted-world-map/globe`
+
+The world's land as dots on a sphere, drawn as the half that faces a given place (an orthographic view), as an SVG string. `DottedGlobe` and `clearGlobeCache` need no DOM, so they run on the server, at the edge or in a build. `spin` turns a globe in the browser. The entry exports `DottedGlobe` (by name and by default), `spin` and `clearGlobeCache`, and the types `GlobeSettings`, `GlobePin`, `GlobePinOptions`, `Arc`, `ArcOptions`, `Limb`, `Outline`, `GlobeSvgSettings`, `LatLng`, `SpinOptions`, `SpinTarget` and `Spinner`.
+
+```js
+import { DottedGlobe, spin, clearGlobeCache } from 'dotted-world-map/globe';
+
+const globe = new DottedGlobe({ height: 60 });
+globe.addPin({ lat: 51.5, lng: -0.13, svgOptions: { color: '#e11d48' } });
+globe.addArc({ from: { lat: 51.5, lng: -0.13 }, to: { lat: 35.7, lng: 139.7 } });
+const svg = globe.getSVG({ center: { lat: 30, lng: 0 }, outline: true, title: 'World globe' });
+
+// In the browser:
+const spinner = spin(document.getElementById('globe'), globe, { speed: 10 });
+spinner.stop();
+```
+
+Each option is checked when it is given, and an option that cannot be drawn throws an error that names it: a `TypeError` for a wrong type (`title must be a string, got 5`) and a `RangeError` for a value out of range or a string that is not a colour (`limb.size must be between 0 and 1, got 2`, `svgOptions.color must be a CSS colour, got "url(x)"`). A colour is what `getSVG()` of the map takes: a hex colour, a word such as `red`, `currentColor` or `transparent`, or a CSS colour function or `var()`.
+
+#### `new DottedGlobe({ height })`
+
+| Option | Default | What it is |
+| --- | --- | --- |
+| `height` | required | The globe's diameter in grid units, the distance between two neighbouring dots of a row. A globe of `height: 60` has about 13,000 places for a dot, and land on about 3,800. |
+
+Throws a `RangeError` when `height` is not a positive finite number (`height must be a positive finite number, got 0`, for any type), and when the sphere would have more than 1,000,000 places for a dot (`A globe of height 2000 has 14511992 places for a dot, above the limit of 1000000: lower height`). The dots of each `height` are computed once and kept in a cache of at most 16 globes. `globe.height` is the height it was given. `DottedGlobe<TData>` types the `data` of its pins.
+
+#### `globe.addPin({ lat, lng, data, svgOptions })`
+
+Stores a pin, drawn at its place on each view that faces it, and returns a copy of it.
+
+| Option | Default | What it is |
+| --- | --- | --- |
+| `lat` | required | From -90 to 90. |
+| `lng` | required | From -180 to 180. |
+| `data` | none | Anything; kept on the pin. |
+| `svgOptions.color` | the globe's `color` | A CSS colour. |
+| `svgOptions.radius` | twice the `radius` of `getSVG()`, so 0.6 | In grid units, 0 or more. |
+
+Throws a `TypeError` when the pin is not an object (`pin must be an object with lat and lng, got …`) or `lat` or `lng` is not a finite number, and a `RangeError` when one is out of range (`pin.lat must be between -90 and 90, got 95`), `svgOptions.radius` is below 0, or `svgOptions.color` is not a colour.
+
+#### `globe.addArc({ from, to, svgOptions })`
+
+Stores the shortest arc over the sphere from `from` to `to`, a great circle, drawn where it faces the viewer, and returns a copy of it. Two equal places have no arc; between two antipodes it goes through the North Pole.
+
+| Option | Default | What it is |
+| --- | --- | --- |
+| `from`, `to` | required | `{ lat, lng }`, checked as a pin's place (`arc.from.lat must be …`). |
+| `svgOptions.color` | the globe's `color` | A CSS colour. |
+| `svgOptions.width` | 0.2 | The width of the line in grid units, 0 or more. |
+
+Throws a `TypeError` when the arc is not an object (`arc must be an object with from and to, got …`), and as `addPin` does for each place and for `svgOptions`.
+
+#### `globe.getSVG(options)`
+
+Writes the half of the globe that faces `center` as an SVG string. The `viewBox` is `height + 1` wide and high, from -0.5. Every option can be left out.
+
+| Option | Default | What it is |
+| --- | --- | --- |
+| `center` | `{ lat: 0, lng: 0 }` | The place at the centre of the view: `lat` from -90 to 90, `lng` any finite number. |
+| `color` | `'currentColor'` | The colour of the dots, and of the pins, arcs and outline that set none of their own. |
+| `backgroundColor` | `'transparent'` | A rectangle under the globe; none for `transparent`. |
+| `radius` | `0.3` | The radius of a dot at the centre, in grid units, 0 or more. |
+| `limb.size` | `0.5` | The factor of a dot's radius at the edge of the disc, from 0 to 1. `{ size: 1 }` draws every dot alike. |
+| `limb.opacity` | `1` | The factor of a dot's opacity at the edge of the disc, from 0 to 1. |
+| `outline` | `false` | A circle around the sphere: `true`, or `{ color, width }` (by default the globe's `color` and 0.1). |
+| `countryColors` | none | A colour for the dots of each country it lists, by its code: `{ FRA: '#e11d48' }`. |
+| `title` | none | The globe's name for a screen reader: the SVG gets `role="img"`, `aria-label` and a `<title>`. Without it the SVG is `aria-hidden="true"`. |
+| `description` | none | A sentence after the `title`, in a `<desc>`. |
+| `className` | none | The `class` of the root `<svg>`. |
+
+Throws a `TypeError` for a `center` that is not an object, a number option that is not a finite number, a `limb` that is not an object, an `outline` that is neither a boolean nor an object, a `countryColors` that is not an object, and a `title`, `description` or `className` that is not a string. Throws a `RangeError` for a number out of its range and for a colour that is not one, `countryColors.FRA` included. A code of `countryColors` that is not in `countries.geo.json` throws an `Error`: `Invalid country codes: XXX`. Text is escaped, as the map's is.
+
+#### `spin(element, globe, options)`
+
+Draws `globe` into `element` (any `HTMLElement`, such as a `<div>`) and turns it on each animation frame, and by dragging. Each frame is one `globe.getSVG(options)` with the frame's `center`, written to `element.innerHTML`. It returns `{ stop }`: `stop()` stops the turning and the dragging, removes its listeners and leaves the last frame drawn.
+
+| Option | Default | What it is |
+| --- | --- | --- |
+| `speed` | `10` | Degrees of longitude a second; positive turns it as the Earth does. 0 turns it only when it is dragged. It is 0 when the reader asks for reduced motion (`prefers-reduced-motion: reduce`). |
+| `drag` | `true` | Turn the globe by dragging it with a mouse, a pen or a finger; the element gets `touch-action: none` and `cursor: grab`. |
+| `onFrame` | none | Called after each frame is drawn, with the `{ lat, lng }` centre of its view. |
+| every option of `getSVG()` | as `getSVG()` | `center` is where it starts. |
+
+Throws a `TypeError` when `speed` is not a finite number (`speed must be a finite number, got NaN`). The first frame is drawn before `spin` returns, so an option that `getSVG()` refuses throws from `spin`.
+
+#### `clearGlobeCache()`
+
+Empties the cache of computed globes, which holds at most 16 of them. It takes no argument and returns nothing.
+
 ### TypeScript
 
 `DottedMap` is a class in both entries, exported by name and by default: `new DottedMap(…) instanceof DottedMap` is `true`. The types of its arguments and results are named exports of the entry they belong to:
@@ -343,6 +454,12 @@ map.addPin({ lat: 40.73061, lng: -73.935242, data: { nmae: 'New York' } });
 A map with no type argument takes any `data`, and gives it back as `unknown`.
 
 Upgrading from 1.x: `data` was `any`, so write `new DottedMap<MyData>(…)` where the code reads `point.data`. `const { DottedMap } = require(…)` may replace `require(…).default`. Build a map with `new`: a class throws when it is called without, and 1.x did not. A method that is read off a map still works without it, as in `const { getSVG } = map`. `getPoints()` returns `(GridDot | Point)[]` (1.x: `Point[]`, though a dot never had `lat` or `lng`): check `point.lat !== undefined` before reading a pin's `lat`, `lng` or `data`.
+
+### Map data
+
+Map data: Natural Earth, public domain. The country outlines in `src/countries.geo.json` are [Natural Earth](https://www.naturalearthdata.com/)'s Admin 0 countries at 1:110m, version 4.1.0, as the [`world-atlas`](https://www.npmjs.com/package/world-atlas) package carries them; Bermuda and Malta, which that scale leaves out, are from its 1:50m data. `scripts/build-countries.mjs` writes the file (`node scripts/build-countries.mjs`; running it again changes nothing), keeps each country's code and name as they were, splits French Guiana (`GUF`) from France as before, and cuts the rings of Fiji and Russia at 180°.
+
+Disputed borders are Natural Earth's default view, which draws a border where the land is controlled in practice. Crimea is drawn as part of Russia (`RUS`), not Ukraine (`UKR`). Kosovo (`CS-KM`), Northern Cyprus (`CYN`), Somaliland (`SOL`), Western Sahara (`ESH`), Taiwan (`TWN`) and the West Bank (`PSE`) are each their own country, as they were. A map that needs another view of a border can draw its own countries with the `without-countries` entry.
 
 ## Security Features
 
@@ -400,7 +517,7 @@ Upgrading from 1.x: the default `color` is `currentColor` (1.x wrote `current`, 
 | --- | --- | --- |
 | `height`, `width` | Each one given must be a finite number above 0 (`NaN`, `Infinity`, `0` and negative numbers are refused). At least one is required. | `RangeError`; `Error` when both are missing |
 | `region.lat.min`, `region.lat.max` | Between −85.0511287798066 and 85.0511287798066, the Web Mercator latitude range, with no `projection` or with `'mercator'`: Mercator has no value at the poles. Between −90 and 90 in the other projections. | `RangeError` |
-| `region.lng.min`, `region.lng.max` | Between −180 and 180. | `RangeError` |
+| `region.lng.min`, `region.lng.max` | Between −180 and 180. `lng.min > lng.max` crosses the 180th meridian (see [Regions across the 180th meridian](#regions-across-the-180th-meridian)); `lng.min` equal to `lng.max`, or `180` to `-180`, is refused, as is `lat.min` at or above `lat.max`. | `RangeError` out of range; `Error` with no width or height |
 | Grid size | At most 1,000,000 cells (columns × rows). The world map reaches it at a height of about 690 on the vertical grid and about 640 on the diagonal grid, which has more rows. | `RangeError` |
 | `countries` | An array of country codes: the ids of `countries.geo.json`, which are ISO 3166-1 alpha-3 codes in capitals (`FRA`). Northern Cyprus and Somaliland have no ISO code: they are `CYN` and `SOL`. Kosovo is `CS-KM`. | `Error` |
 | `grid` | `'diagonal'` (the default) or `'vertical'` (the default in 1.x). | `Error` |
@@ -408,7 +525,7 @@ Upgrading from 1.x: the default `color` is `currentColor` (1.x wrote `current`, 
 | `projection.center` | An object; `lat` between −90 and 90 and `lng` between −180 and 180, each a number or left out. | `RangeError`; `TypeError` when it is not an object |
 | `region` and `projection` | The projection draws some of the region: an orthographic globe with the whole region on its far side draws none. | `RangeError` |
 
-A map of `countries` without a `region` uses the countries' own bounding box, which may pass the latitude limit (Antarctica does).
+A map of `countries` without a `region` uses the countries' own bounding box, which may pass the latitude limit (Antarctica does), and crosses the 180th meridian for Russia and Fiji.
 
 ```js
 try {
@@ -470,14 +587,16 @@ The string is a compact JSON object with a format version. This is France at `he
 
 `rows` has one array for each row of the grid, from the top. A row lists its runs of dots from the left, two numbers for each run: the column of its first dot, then the number of dots in it. `[2,6]` is six dots, in columns 2 to 7. `countries` lists the codes of the countries that have dots, in the order of their first dot, and `countryRuns` gives each dot its country, in the order of `rows`: two numbers for each run of dots in one country, the index of the country in `countries`, then the number of dots. `[0,29]` is all 29 dots in France. The `without-countries` entry rebuilds every dot, its country and the projection from these fields, so nothing else is stored. A map without `countries` and `countryRuns` is drawn with every dot in one `<g>`, with no `data-country`.
 
+A map whose `region` [crosses the 180th meridian](#regions-across-the-180th-meridian) keeps `lng.min > lng.max`, still at `version: 2`: its dots are stored by column and row, so any 2.x `without-countries` entry draws them. Read it with this release or a later one to place pins and arcs on it: an earlier one puts them in the wrong place, most of them off the map.
+
 The world map without the country polygons, in bytes, in the format of 1.x and in this one. The country of each dot (`countries` and `countryRuns`) is 60 to 67% of it:
 
 | `height`, `grid` | 1.x format | 2.0 | 2.0 gzipped |
 | --- | ---: | ---: | ---: |
-| 60, vertical | 64,429 | 5,688 | 2,234 |
-| 60, diagonal | 124,511 | 6,356 | 2,430 |
-| 200, vertical | 767,944 | 21,879 | 7,448 |
-| 200, diagonal | 1,440,881 | 25,161 | 8,294 |
+| 60, vertical | 64,429 | 5,683 | 2,235 |
+| 60, diagonal | 124,511 | 6,351 | 2,428 |
+| 200, vertical | 767,944 | 21,873 | 7,442 |
+| 200, diagonal | 1,440,881 | 25,137 | 8,291 |
 
 `getMapJSON` leaves the country polygons out, because only `avoidOuterPins` reads them and they are nearly all of the data: the world map at `height: 60` on the default grid is 6.4 KB without them and 182 KB with them. Pass `avoidOuterPins: true` to `getMapJSON` only when the app builds the map with `avoidOuterPins: true`:
 
@@ -547,23 +666,23 @@ What an app's bundle pays, with every dependency inside: the ES module entry bun
 
 | Bundle | Minified | Gzipped | Use Case |
 |--------|---------:|--------:|----------|
-| `dotted-world-map` and its dependency | 68,297 B | 46,444 B | Full functionality with countries |
-| `dotted-world-map/without-countries`, its dependency and a precomputed world map (`height: 60`) | 18,567 B | 8,025 B | Precomputed maps only |
-| The same with `robinson` imported to place a pin, and a precomputed Robinson world map (`height: 60`) | 20,795 B | 9,108 B | A precomputed map in a projection, with pins: only the projection imported is bundled |
-| The precomputed world map alone (`getMapJSON({ height: 60 })`: default grid, no polygons) | 6,356 B | 2,430 B | The data the `without-countries` entry reads (1.x format: 124,511 B) |
+| `dotted-world-map` | 67,441 B | 46,243 B | Full functionality with countries |
+| `dotted-world-map/without-countries` and a precomputed world map (`height: 60`) | 17,878 B | 8,005 B | Precomputed maps only |
+| The same with `robinson` imported to place a pin, and a precomputed Robinson world map (`height: 60`) | 20,133 B | 9,090 B | A precomputed map in a projection, with pins: only the projection imported is bundled |
+| The precomputed world map alone (`getMapJSON({ height: 60 })`: default grid, no polygons) | 6,351 B | 2,428 B | The data the `without-countries` entry reads (1.x format: 124,511 B) |
 
-The published entry files on their own, without the dependency, are 63,718 B (`index.mjs`) and 11,889 B (`without-countries.mjs`) minified. `npm run size`, which CI runs, fails when the gzipped size of a published file grows by more than 10% over `size-baseline.json`.
+The package has no runtime dependency, so the published entry files hold all of it: 67,693 B (`index.mjs`) and 15,894 B (`without-countries.mjs`) minified. `npm run size`, which CI runs, fails when the gzipped size of a published file grows by more than 10% over `size-baseline.json`.
 
 ## Performance
 
 The first map with given settings computes its grid: each grid cell is tested against the country polygons whose bounding box holds it, and a cell in open sea against none. The grid is then cached.
 
-Time to build the world map on the default grid, from [`docs/numbers.md`](numbers.md), which `node scripts/measure.mjs` writes after `npm run build` (Node 26.13.1, Intel Core i7-14700; times vary by machine):
+Time to build the world map on the default grid, from [`docs/numbers.md`](numbers.md), which `node scripts/measure.mjs` writes after `npm run build` (Node 26.15.0, Intel Core i7-14700; times vary by machine):
 
 | `height` | dots | first map in a fresh process (median of 5) | second map, from the cache (median of 5) |
 |---|---:|---:|---:|
-| 60 | 3,085 | 40.6 ms | 0.042 ms |
-| 100 | 8,549 | 74.3 ms | 0.048 ms |
+| 60 | 3,085 | 42.1 ms | 0.049 ms |
+| 100 | 8,549 | 76.9 ms | 0.053 ms |
 
 ### Caching
 

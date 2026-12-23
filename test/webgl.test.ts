@@ -359,10 +359,28 @@ describe('the SVG globe', () => {
     expect(count(getGlobeSVG({ mapBaseBrightness: 0.1 }))).toBeGreaterThan(
       2 * count(getGlobeSVG()),
     );
-    expect(getGlobeSVG({ flatten: 0.5 })).toContain(
-      'fill="url(#dwm-globe)" opacity="0.5"',
+    expect(getGlobeSVG({ flatten: 0.5 })).toMatch(
+      /fill="url\(#dwm-[a-z0-9]+-globe\)" opacity="0.5"/,
     );
-    expect(getGlobeSVG({ flatten: 1 })).not.toContain('fill="url(#dwm-globe)"');
+    expect(getGlobeSVG({ flatten: 1 })).not.toMatch(
+      /fill="url\(#dwm-[a-z0-9]+-globe\)"/,
+    );
+  });
+
+  it('gives globes that differ no id in common, and equal options the same SVG', () => {
+    const ids = (svg: string) =>
+      [...svg.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
+    const red = getGlobeSVG({ baseColor: [1, 0, 0], mapSamples: 1000 });
+    const blue = getGlobeSVG({ baseColor: [0, 0, 1], mapSamples: 1000 });
+    for (const svg of [red, blue]) {
+      expect(ids(svg)).toHaveLength(2);
+      // Each url(#…) points at an id in the same SVG.
+      const urls = [...svg.matchAll(/url\(#([^)]+)\)/g)].map(([, id]) => id);
+      expect(urls.length).toBeGreaterThan(0);
+      for (const url of urls) expect(ids(svg)).toContain(url);
+    }
+    expect(ids(red).filter((id) => ids(blue).includes(id))).toEqual([]);
+    expect(getGlobeSVG({ baseColor: [1, 0, 0], mapSamples: 1000 })).toBe(red);
   });
 
   it('colours dots as cobe does: dark dots on a light globe, light on a dark one', () => {
@@ -561,6 +579,49 @@ describe('createGlobe with WebGL', () => {
     runFrame();
     expect(gl.draws().length).toBe(draws);
     expect(gl.named('deleteBuffer')).toHaveLength(3);
+  });
+
+  it('stops the frames when onRender calls destroy', () => {
+    const canvas = mount();
+    let calls = 0;
+    const globe = globeOf(canvas, {
+      onRender: (state) => {
+        calls += 1;
+        state.phi = 1;
+        globe.destroy();
+      },
+    });
+    const gl = canvas.gl!;
+    const draws = gl.draws().length;
+    runFrame();
+    expect(calls).toBe(1);
+    expect(frames.size).toBe(0);
+    expect(gl.draws().length).toBe(draws);
+    runFrame();
+    expect(calls).toBe(1);
+  });
+
+  it('queues the next frame, then throws, when onRender sets a refused option', () => {
+    const canvas = mount();
+    let phi = 0;
+    globeOf(canvas, {
+      onRender: (state) => {
+        phi += 1;
+        state.phi = phi;
+        if (phi === 2) state.opacity = 2;
+      },
+    });
+    const gl = canvas.gl!;
+    runFrame();
+    expect(gl.uniforms().phi).toBe(1);
+    expect(runFrame).toThrow(
+      new RangeError('opacity must be between 0 and 1, got 2'),
+    );
+    // The refused frame sets none of its options and draws nothing new.
+    expect(gl.uniforms().phi).toBe(1);
+    expect(frames.size).toBe(1);
+    runFrame();
+    expect(gl.uniforms().phi).toBe(3);
   });
 
   it('runs onRender only where there are animation frames', () => {
