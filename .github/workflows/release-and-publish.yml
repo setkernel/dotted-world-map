@@ -223,13 +223,16 @@ jobs:
 
       # The packed tarball holds exactly what package.json `files` publishes.
       - name: 📦 Pack the package
-        run: npm pack --pack-destination "$RUNNER_TEMP/package"
+        run: |
+          mkdir -p "$RUNNER_TEMP/package"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/package"
 
       - name: 📤 Upload the packed package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dotted-world-map-${{ needs.release-please.outputs.tag }}
           path: ${{ runner.temp }}/package/*.tgz
+          if-no-files-found: error
           retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
 
   publish-to-npm:

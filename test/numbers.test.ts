@@ -101,10 +101,14 @@ describe('measure.mjs --compare', () => {
       encoding: 'utf8',
     });
   };
-  const row = '| `globe.mjs` | 56392 | 41735 | 38281 |';
+  // The committed row, so a release that changes the sizes keeps these tests.
+  const [row, size] = NUMBERS.match(/^\| `globe\.mjs` \| (\d+) \|.*$/m)!;
+  const bytes = Number(size);
+  const most = Math.floor(bytes * 1.02);
+  const grown = (to: number) =>
+    NUMBERS.replace(row, row.replace(`| ${size} |`, `| ${to} |`));
 
   it('passes the report against itself', () => {
-    expect(NUMBERS).toContain(row);
     const run = compare(NUMBERS);
     expect(run.stderr).toBe('');
     expect(run.status).toBe(0);
@@ -112,17 +116,11 @@ describe('measure.mjs --compare', () => {
   });
 
   it('passes a growth of 2% and fails one over it, naming the row', () => {
-    // 56392 × 1.02 = 57519.84
-    expect(
-      compare(NUMBERS.replace(row, '| `globe.mjs` | 57519 | 41735 | 38281 |'))
-        .status,
-    ).toBe(0);
-    const run = compare(
-      NUMBERS.replace(row, '| `globe.mjs` | 57520 | 41735 | 38281 |'),
-    );
+    expect(compare(grown(most)).status).toBe(0);
+    const run = compare(grown(most + 1));
     expect(run.status).toBe(1);
     expect(run.stderr).toContain(
-      'Published entry files › `globe.mjs` › bytes: 56392 → 57520 (+2.0%)',
+      `Published entry files › \`globe.mjs\` › bytes: ${bytes} → ${most + 1} (+2.0%)`,
     );
   });
 

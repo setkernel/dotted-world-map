@@ -72,17 +72,21 @@ jobs:
         if: matrix.node-version == '26.x'
         run: npm run site
 
-      # The packed tarball holds exactly what package.json `files` publishes.
-      - name: 📦 Pack the package for the artifact
+      # The artifact is the package tarball itself (every entry in package.json
+      # "files"), packed from the build the steps above tested.
+      - name: 📦 Pack the package for the main-branch artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.node-version == '26.x'
-        run: npm pack --pack-destination "$RUNNER_TEMP/package"
+        run: |
+          mkdir -p "$RUNNER_TEMP/package"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/package"
 
-      - name: 📤 Upload the packed package for main branch
+      - name: 📤 Upload build artifacts for main branch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.node-version == '26.x'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dotted-world-map-build-artifacts-${{ github.sha }}
           path: ${{ runner.temp }}/package/*.tgz
+          if-no-files-found: error
           retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
 
   # The release PR only: its docs/numbers.md, measured again by
