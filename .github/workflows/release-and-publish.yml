@@ -109,11 +109,12 @@ jobs:
       version_without_v: ${{ steps.version.outputs.version_without_v }}
       release_created: ${{ steps.release_flag.outputs.release_created }}
     steps:
+      # No token in .git/config: npm ci and the build run dependency code. Only the push step gets it.
       - name: 📥 Checkout repository for release creation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: ⚙️ Setup Node.js environment for release
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -173,10 +174,18 @@ jobs:
 
       - name: 💾 Commit version bump to repository
         if: github.event.inputs.dry_run != 'true'
+        env:
+          PUSH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git add package.json package-lock.json
           git commit -m "chore: bump version to ${{ steps.version.outputs.new_version }}"
-          git push origin main
+          # The token goes only to this push: an auth header scoped to this server, an explicit
+          # remote URL and no hooks, so nothing npm ci or the build left in .git can see it.
+          AUTH=$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$AUTH"
+          git -c core.hooksPath=/dev/null \
+            -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic $AUTH" \
+            push "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" main
 
       - name: 🏷️ Create GitHub release with changelog
         id: release
