@@ -86,5 +86,7 @@ Never `npm publish` by hand. See `.github/WORKFLOWS.md`.
   typescript-eslint supports it.
 - `package.json` `version` is bumped by the release PR, not by hand.
 - `release-and-publish.yml` publishes to npm; change it only with the owner.
+- A workflow step that writes into a new folder under `$RUNNER_TEMP` creates it first
+  (`mkdir -p`); `npm pack --pack-destination` does not create it.
 - This repository is public: workflows run on GitHub-hosted runners (`ubuntu-latest`), never a
   self-hosted runner. Actions are pinned to a full commit SHA with the version in a comment.
