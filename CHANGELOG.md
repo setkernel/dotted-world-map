@@ -5,6 +5,40 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0](https://github.com/setkernel/dotted-world-map/compare/v2.0.1...v2.1.0) (2026-12-25)
+
+
+### Added
+
+* addArc draws arcs between two places, ending where the map's projection puts them ([#186](https://github.com/setkernel/dotted-world-map/issues/186)) ([0ad50a2](https://github.com/setkernel/dotted-world-map/commit/0ad50a221ca5753dbb4d6b1e1fd7c06a83f27d10))
+* an SVG dotted globe, rotatable, drawn on the server ([#181](https://github.com/setkernel/dotted-world-map/issues/181)) ([#193](https://github.com/setkernel/dotted-world-map/issues/193)) ([343bf47](https://github.com/setkernel/dotted-world-map/commit/343bf4789de1332ae37829c77e96da78865a0570))
+* countries and regions that cross the 180th meridian (Russia, Fiji) ([#209](https://github.com/setkernel/dotted-world-map/issues/209)) ([491e22c](https://github.com/setkernel/dotted-world-map/commit/491e22cfa6f484d4e1e9e1694efc646544148f0d))
+* **data:** build the map shapes from Natural Earth, which is public domain ([#251](https://github.com/setkernel/dotted-world-map/issues/251)) ([#255](https://github.com/setkernel/dotted-world-map/issues/255)) ([4994d01](https://github.com/setkernel/dotted-world-map/commit/4994d011b2a9a6fe0e4e0e71edddd43195e904e4))
+* **examples:** WorldMap component with Aceternity's props and arcs from addArc ([#210](https://github.com/setkernel/dotted-world-map/issues/210)) ([e7605ff](https://github.com/setkernel/dotted-world-map/commit/e7605ff466e6bd08a059ef85638053798d68954f))
+* pin labels and hooks, interactive option and the dotted-world-map/interactive entry for tooltips ([#176](https://github.com/setkernel/dotted-world-map/issues/176)) ([#188](https://github.com/setkernel/dotted-world-map/issues/188)) ([ced0eee](https://github.com/setkernel/dotted-world-map/commit/ced0eee5133daa3dca70d95f0370c887ca26ed06))
+* projection option with dotted-map 3.x's ten projections ([#174](https://github.com/setkernel/dotted-world-map/issues/174)) ([#189](https://github.com/setkernel/dotted-world-map/issues/189)) ([dfdfc51](https://github.com/setkernel/dotted-world-map/commit/dfdfc51c8ffd7e1810c94068cc5a2e546347f057))
+* render images/social-preview.png with rsvg-convert under the pinned fontconfig ([#151](https://github.com/setkernel/dotted-world-map/issues/151)) ([#216](https://github.com/setkernel/dotted-world-map/issues/216)) ([45e0b12](https://github.com/setkernel/dotted-world-map/commit/45e0b12f1546bc64cd2996aeae0b1a262228e154))
+* **site:** TechArticle JSON-LD with dateModified on every guide, guide text in llms-full.txt ([#211](https://github.com/setkernel/dotted-world-map/issues/211)) ([#213](https://github.com/setkernel/dotted-world-map/issues/213)) ([d015e9d](https://github.com/setkernel/dotted-world-map/commit/d015e9d95e4d3c315218ca433910c51ba5308d61))
+* svg-dotted-map compatible createMap entry ([#187](https://github.com/setkernel/dotted-world-map/issues/187)) ([6fea835](https://github.com/setkernel/dotted-world-map/commit/6fea83519580f26c2f13481457d6e82de546f9d9))
+* WebGL globe entry with a cobe-compatible createGlobe ([#182](https://github.com/setkernel/dotted-world-map/issues/182)) ([#194](https://github.com/setkernel/dotted-world-map/issues/194)) ([3721992](https://github.com/setkernel/dotted-world-map/commit/3721992cf4c1c281e4380cc9a05046306863cda7))
+
+
+### Fixed
+
+* check precomputed size and poly, and webgl destroy and options ([#203](https://github.com/setkernel/dotted-world-map/issues/203)) ([#204](https://github.com/setkernel/dotted-world-map/issues/204)) ([d87e592](https://github.com/setkernel/dotted-world-map/commit/d87e592635c7a9308f32b8594be0945c52aa39b2))
+* **ci:** the weekly npm audit fails on high/critical findings and on audit errors ([#234](https://github.com/setkernel/dotted-world-map/issues/234)) ([40c5657](https://github.com/setkernel/dotted-world-map/commit/40c5657af63fc8f2d53f4d003fbf3e57ef9359e6))
+* **globe:** spin().stop() restores touch-action and cursor ([#225](https://github.com/setkernel/dotted-world-map/issues/225)) ([#238](https://github.com/setkernel/dotted-world-map/issues/238)) ([63a4e30](https://github.com/setkernel/dotted-world-map/commit/63a4e30a8aef344d9a294951186f53a98195fd62))
+* **release:** fail the publish job when npm publish fails ([#219](https://github.com/setkernel/dotted-world-map/issues/219)) ([#252](https://github.com/setkernel/dotted-world-map/issues/252)) ([66ede80](https://github.com/setkernel/dotted-world-map/commit/66ede80fe1a1f78b030cf499d8328653fc298584))
+* **release:** show the 2.x named import and no grid option in the release notes ([#232](https://github.com/setkernel/dotted-world-map/issues/232)) ([#242](https://github.com/setkernel/dotted-world-map/issues/242)) ([de8a5f0](https://github.com/setkernel/dotted-world-map/commit/de8a5f0c5c5d4fef88de79b16e9ef36289f7ac48))
+* **webgl:** escape anchor ids in CSS and check getGlobeSVG size ([#196](https://github.com/setkernel/dotted-world-map/issues/196)) ([9bd7c4d](https://github.com/setkernel/dotted-world-map/commit/9bd7c4d84832cbf1d262434012158376f017a5ac))
+* **webgl:** getGlobeSVG ids come from a hash of the SVG, so globes on one page do not share them ([#244](https://github.com/setkernel/dotted-world-map/issues/244)) ([6d7c386](https://github.com/setkernel/dotted-world-map/commit/6d7c3866ccb62a31c3029893e997802aeee1beba))
+* **webgl:** stop the frame loop when onRender calls destroy, and keep it running after a refused option ([#235](https://github.com/setkernel/dotted-world-map/issues/235)) ([b941035](https://github.com/setkernel/dotted-world-map/commit/b9410352cd802ff72653a2cf9ab7d5e11b1d83d3))
+
+
+### Performance
+
+* draw each country's dots as one SVG path, smaller gzipped than dotted-map ([#190](https://github.com/setkernel/dotted-world-map/issues/190)) ([699f6ef](https://github.com/setkernel/dotted-world-map/commit/699f6ef54ff625bfeb116484357a08eb6b83221f))
+
 ## [Unreleased]
 
 ### Added
