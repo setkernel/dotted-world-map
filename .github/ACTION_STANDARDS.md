@@ -18,12 +18,15 @@ truth: when this page and a workflow disagree, the workflow is right and this pa
 | --- | --- |
 | `actions/checkout` | all four workflows |
 | `actions/setup-node` | all four workflows |
-| `actions/upload-artifact` | `ci.yml` (build output of pushes to main) |
+| `actions/upload-artifact` | `ci.yml` and `release-and-publish.yml` (the packed package) |
 | `actions/configure-pages`, `actions/upload-pages-artifact`, `actions/deploy-pages` | `pages.yml` |
-| `ncipollo/release-action` | `release-and-publish.yml` (creates the GitHub release) |
 
 The pinned SHA and version of each are in the workflow files; list them with
 `grep -n 'uses:' .github/workflows/*.yml`.
+
+`release-and-publish.yml` runs release-please as its npm CLI, pinned to an exact version in
+`RELEASE_PLEASE` (`release-please@17.13.1`), not as `googleapis/release-please-action`; the
+action runs the same code. Raise it by changing that one line.
 
 ## Node versions
 
